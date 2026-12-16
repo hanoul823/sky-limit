@@ -14,7 +14,7 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink-deep); }
 body { user-select: none; -webkit-user-select: none; }
-canvas#game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; cursor: none; }
+canvas#game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; cursor: none; touch-action: none; }
 .hidden { display: none !important; }
 .muted { color: var(--muted); }
 .small { font-size: 14px; letter-spacing: 0.06em; }

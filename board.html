@@ -9,17 +9,18 @@
   <link rel="stylesheet" href="css/style.css">
   <style>
     body { overflow: auto; background: radial-gradient(circle at 50% 0%, #22325a, #0b1428 70%); }
-    .wrap { max-width: 1100px; margin: 0 auto; padding: 40px 32px; }
-    header { display: flex; justify-content: space-between; align-items: end; margin-bottom: 28px; }
-    header .logo { font-size: 72px; }
+    /* Sizes follow the screen height so the top 10 fits on a 768p booth monitor as well as 1080p. */
+    .wrap { max-width: 1100px; margin: 0 auto; padding: clamp(16px, 3.5vh, 40px) 32px; }
+    header { display: flex; justify-content: space-between; align-items: end; margin-bottom: clamp(12px, 2.5vh, 28px); }
+    header .logo { font-size: clamp(44px, 6.5vh, 72px); }
     .clock { font-size: 22px; color: var(--muted); text-align: right; }
     .grid { display: grid; grid-template-columns: 1.6fr 1fr; gap: 28px; }
     .panel { background: var(--panel); border-radius: 20px; padding: 24px 28px; }
     .panel h2 { margin: 0 0 14px; color: var(--sky); letter-spacing: 0.14em; font-size: 20px; }
-    #today li { font-size: 34px; padding: 10px 0; grid-template-columns: 54px 200px 1fr; }
+    #today li { font-size: clamp(18px, 2.8vh, 34px); padding: clamp(2px, 0.6vh, 10px) 0; grid-template-columns: 54px 200px 1fr; }
     #today li:nth-child(1) .pts { color: #ffd36b; }
     #alltime li { font-size: 24px; }
-    #latest { font-size: 22px; min-height: 30px; color: var(--mint); margin-top: 16px; }
+    #latest { font-size: clamp(16px, 2.2vh, 22px); min-height: 1.4em; color: var(--mint); margin-top: clamp(6px, 1.2vh, 16px); }
     .flash { animation: flash 1.2s ease-out; }
     @keyframes flash { from { background: rgba(124,242,198,0.35); } to { background: transparent; } }
     .stat { font-size: 46px; font-weight: 900; }
@@ -32,15 +33,16 @@
     @keyframes pop { from { transform: scale(0.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
     @keyframes glow { to { text-shadow: 0 0 32px rgba(255,211,107,0.9); } }
     @keyframes fall { to { transform: translateY(110vh) rotate(720deg); } }
-    .live { display: grid; grid-template-columns: 1.2fr 1.4fr 0.9fr; gap: 28px; align-items: center; margin-bottom: 28px; min-height: 132px; }
-    .live .tag { font-size: 18px; font-weight: 900; letter-spacing: 0.16em; color: var(--coral); }
+    .live { display: grid; grid-template-columns: 1.2fr 1.4fr 0.9fr; gap: 28px; align-items: center; margin-bottom: clamp(12px, 2.5vh, 28px); min-height: clamp(90px, 12vh, 132px); }
+    .live .tag { font-size: 18px; font-weight: 900; letter-spacing: 0.16em; color: var(--coral); white-space: nowrap; }
+    .live.idle .bar { visibility: hidden; }
     .live .tag.idle { color: var(--muted); }
-    .live .stage { font-size: 40px; font-weight: 900; margin-top: 4px; }
+    .live .stage { font-size: clamp(28px, 3.7vh, 40px); font-weight: 900; margin-top: 4px; }
     .live .bar { height: 14px; background: rgba(255,255,255,0.15); border-radius: 8px; overflow: hidden; }
     .live .bar div { height: 100%; width: 0; background: var(--coral); transition: width 0.25s linear; }
     .live .pace { font-size: 22px; color: var(--mint); margin-top: 12px; font-weight: 700; }
     .live .racing { font-size: 18px; color: var(--sky); margin-top: 4px; font-weight: 700; }
-    .live .score { font-size: 64px; font-weight: 900; text-align: right; }
+    .live .score { font-size: clamp(44px, 6vh, 64px); font-weight: 900; text-align: right; }
     .live .score small { display: block; font-size: 16px; color: var(--muted); letter-spacing: 0.12em; }
     .fs-hint { position: fixed; right: 16px; bottom: 12px; font-size: 14px; color: var(--muted); }
   </style>
@@ -51,7 +53,7 @@
       <div class="logo"><span class="logo-sky">SKY</span> <span class="logo-limit">LIMIT</span></div>
       <div class="clock"><div id="clock"></div><div>Live leaderboard · works offline</div></div>
     </header>
-    <section class="panel live" id="live" aria-live="polite">
+    <section class="panel live idle" id="live" aria-live="polite">
       <div><div class="tag idle" id="live-tag">WAITING FOR A CHALLENGER</div><div class="stage" id="live-stage">Step up and play</div></div>
       <div><div class="bar"><div id="live-fill"></div></div><div class="pace" id="live-pace"></div><div class="racing" id="live-racing"></div></div>
       <div class="score" id="live-score"></div>
@@ -148,6 +150,7 @@
       const best = board.topToday(1)[0];
       el("live-tag").textContent = "WAITING FOR A CHALLENGER";
       el("live-tag").className = "tag idle";
+      el("live").classList.add("idle");
       el("live-stage").textContent = best ? `Beat ${best.initials} · ${best.total}` : "Be the first today";
       el("live-fill").style.width = "0";
       el("live-pace").textContent = "";
@@ -159,6 +162,7 @@
       endUntil = 0;
       el("live-tag").textContent = m.demo ? "DEMO RUN" : "NOW PLAYING";
       el("live-tag").className = "tag";
+      el("live").classList.remove("idle");
       el("live-stage").textContent = `${m.stage} · ${m.step}/${m.of}`;
       el("live-fill").style.width = `${Math.round(m.progress * 100)}%`;
       el("live-pace").textContent = m.pace ? `On pace for #${m.pace} of ${m.players + 1} today` : m.players ? "" : "First run of the day";
@@ -171,6 +175,7 @@
       liveAt = 0;
       if (m.aborted || m.demo) { idle(); return; }
       el("live-tag").textContent = "FINAL";
+      el("live").classList.remove("idle");
       el("live-stage").textContent = m.rank || "";
       el("live-fill").style.width = "100%";
       el("live-pace").textContent = "Entering initials…";

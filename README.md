@@ -2,6 +2,34 @@
 
 An aim and reflex test for esports event booths that takes about 80 seconds. You play three short stages with one mouse and get a ranked result card that compares you with everyone who played that day.
 
+**Play it in the browser:** https://hanoul823.github.io/sky-limit/ (a mouse works best; touch also works). The live leaderboard is at https://hanoul823.github.io/sky-limit/board.html. Open it in a second window to see it update as you play.
+
+![Title screen with today's top 5](docs/screenshots/title.png)
+
+| Flick stage, racing today's leader | Result screen with a coaching tip | Second-screen leaderboard |
+|---|---|---|
+| ![Flick stage](docs/screenshots/flick.png) | ![Result screen](docs/screenshots/result.png) | ![Leaderboard](docs/screenshots/board.png) |
+
+| Track stage with the leader's ghost ring | Saved, with the QR code | Phone card |
+|---|---|---|
+| ![Track stage](docs/screenshots/track.png) | ![Saved screen](docs/screenshots/saved.png) | ![Phone card](docs/screenshots/card.png) |
+
+The names and scores in these screenshots come from the simulated player. `tools/screenshots.mjs` plays them in and takes the shots.
+
+## Made for the booth brief
+
+Built for Category 3 (Event Mini Game) of the Cloud9 x JetBrains "Sky's The Limit" hackathon. How each part of the brief is covered:
+
+| The brief asks for | SKY LIMIT |
+|---|---|
+| A session under 3 minutes | 71–80 s of play in 1,000 simulated runs |
+| Simple controls, no tutorial | Mouse only. Each stage opens with a one-line instruction |
+| Resets cleanly between players | Idle runs return to the title after 15 s, unsaved results save themselves after 25 s, and the next player starts from a clean screen |
+| Stays responsive during sustained use | 1,000 back-to-back runs with 0 failures, no growth in memory, and a frame-rate readout in the operator menu |
+| A useful gamer skill | Reaction time, flick accuracy and tracking, each scored 0–1000, plus one coaching tip per run |
+| A local live leaderboard on a separate monitor, without Wi-Fi | `board.html` on the second screen updates the moment a score is saved, shows the run in progress, and stores everything on the booth PC |
+| Something to beat | Everyone plays today's course and races the day's leader's ghost |
+
 ## The run
 
 1. **Reaction** (5 trials). Wait for the screen to flash coral, then click. Clicking early adds a 40 ms penalty.
@@ -65,6 +93,8 @@ python -m http.server 8766
 
 Then open http://localhost:8766 for the game and http://localhost:8766/board.html for the leaderboard.
 
+On a Windows booth PC, double-click `booth/launch-booth.bat` instead. It needs no Python and opens the game full screen.
+
 ## Tests
 
 Open http://localhost:8766/tests/ in a browser. It runs 47 unit tests and a soak test that plays 1,000 complete runs with a simulated player. The unit tests cover scoring, initials, the leaderboard, each stage, the full session, QR encoding, the skill profile, the effects pool, pointer lock, reaction timing, today's course, ghost record and replay, coaching, booth health, color vision and reduced motion.
@@ -106,6 +136,7 @@ js/offline.js       turns the offline cache on for the hosted build
 js/main.js          screens, input, booth timers, operator menu
 booth/              one-click launcher and local server for the booth PC
 tools/ci-test.mjs   runs the browser tests headless for CI
+tools/screenshots.mjs  plays a demo leaderboard in and captures docs/screenshots
 tools/inspect.sh    runs WebStorm inspections without opening the IDE
 ```
 
