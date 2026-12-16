@@ -1,5 +1,6 @@
 // @ts-check
 import { flickScore } from "../scoring.js";
+import { drawRange } from "../arena.js";
 import { drawAlly, drawEnemy, drawCover } from "../draw.js";
 
 /** How long a target takes to slide out from cover, and back in at the end of its life (ms). */
@@ -17,6 +18,14 @@ export const PEEK_MS = 110;
 export class FlickStage {
   static title = "FLICK";
   static hint = "Hit the diamonds as they peek. Never the round blue allies.";
+  /**
+   * The firing range drawn behind this stage, also during its intro.
+   * @param {CanvasRenderingContext2D} g
+   * @param {number} w
+   * @param {number} h
+   * @param {number} _now same call shape as the other stages' backdrops
+   */
+  static backdrop = (g, w, h, _now) => drawRange(g, w, h, h * 0.88);
 
   /** @param {{ rng: () => number, now: number, w: number, h: number, durationMs?: number, hard?: boolean }} o */
   constructor(o) {

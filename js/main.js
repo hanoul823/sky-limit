@@ -173,16 +173,25 @@ function fillBoard(ol, list, meId) {
 function renderTitleBoard() {
   fillBoard(el("title-top"), board.topToday(5));
   const today = board.today();
-  const parts = [];
+  /** @type {[string, string, string][]} label, detail, style */
+  const chips = [];
   const ps = proStats(today);
-  if (ps) parts.push(`BEAT THE PRO: ${ps.pro.initials} · ${ps.pro.total} · beaten by ${ps.beaten} of ${ps.fans} fans`);
+  if (ps) chips.push(["BEAT THE PRO", `${ps.pro.initials} · ${ps.pro.total} · beaten by ${ps.beaten} of ${ps.fans}`, "pro"]);
   el("course-note").textContent = `Same course for everyone today. Race the ${ps ? "pro's" : "leader's"} ghost.`;
   if (eventCfg.teamsOn) {
     const ts = teamStats(today);
-    parts.push(`TEAM BATTLE: ${eventCfg.teams[0]} ${ts[0].avg || "–"} vs ${eventCfg.teams[1]} ${ts[1].avg || "–"}`);
+    chips.push(["TEAM BATTLE", `${eventCfg.teams[0]} ${ts[0].avg || "–"}  vs  ${eventCfg.teams[1]} ${ts[1].avg || "–"}`, "team"]);
   }
-  el("title-event").textContent = parts.join("   ·   ");
-  el("title-event").classList.toggle("hidden", parts.length === 0);
+  const box = el("title-event");
+  box.replaceChildren(...chips.map(([label, detail, style]) => {
+    const chip = document.createElement("span");
+    chip.className = `chip ${style}`;
+    const b = document.createElement("b");
+    b.textContent = label;
+    chip.append(b, detail);
+    return chip;
+  }));
+  box.classList.toggle("hidden", chips.length === 0);
 }
 
 // ---------- run lifecycle ----------
@@ -272,7 +281,7 @@ function showResult(sum, isDemo) {
   el("res-type").textContent = type.name;
   el("res-type-line").textContent = type.line;
   el("res-react").textContent = sum.cs ? `${sum.cs} CS` : "0 CS";
-  el("res-react-ms").textContent = sum.reactionMs ? `${sum.reactionMs} ms after gold` : "";
+  el("res-react-ms").textContent = sum.reactionMs ? `· ${sum.reactionMs} ms` : "";
   el("res-acc").textContent = `${Math.round(sum.accuracy * 100)}%`;
   el("res-track").textContent = `${Math.round(sum.trackRatio * 100)}%`;
   const crowd = lastProfile.avg !== null;
@@ -284,7 +293,7 @@ function showResult(sum, isDemo) {
   const proLine = !ps || proRun ? "" : sum.total > ps.pro.total ? ` · You beat ${proName(ps.pro.initials)}!` : ` · ${ps.pro.total - sum.total} short of ${proName(ps.pro.initials)}`;
   el("res-beat").textContent = isDemo
     ? "DEMO RUN · Click to play"
-    : (pl.of > 1 ? placeText(pl.place, pl.of, "today") : "First run of the day. Set the bar!") + proLine;
+    : (pl.of > 1 ? placeText(pl.place, pl.of, "today") : "First run of the day. Set the bar!") + (proLine ? `\n${proLine.slice(3)}` : "");
   teamChoice = null;
   el("team-pick").classList.toggle("hidden", !eventCfg.teamsOn || isDemo || proRun);
   renderTeams();
@@ -644,7 +653,8 @@ const ghosts = [];
  */
 function drawGhosts(now) {
   if (ghosts.length < 3 && ghostRng() < 0.03) {
-    ghosts.push({ x: range(ghostRng, 0.05, 0.95) * W, y: range(ghostRng, 0.1, 0.95) * H, r: range(ghostRng, 18, 30), at: now, kind: ghostRng() < 0.25 ? "ally" : "enemy" });
+    // Only in the band under the title block, so they never sit on the logo, buttons or text.
+    ghosts.push({ x: range(ghostRng, 0.05, 0.95) * W, y: range(ghostRng, 0.84, 0.95) * H, r: range(ghostRng, 18, 30), at: now, kind: ghostRng() < 0.25 ? "ally" : "enemy" });
   }
   for (let i = ghosts.length - 1; i >= 0; i--) {
     const gh = ghosts[i];
@@ -667,17 +677,47 @@ function drawIntro(s, now) {
   const left = Math.max(0, INTRO_MS - elapsed);
   const slide = Math.min(1, elapsed / 260);
   const ease = 1 - Math.pow(1 - slide, 3);
-  g.fillStyle = "rgba(11,20,40,0.5)";
+  g.fillStyle = "rgba(11,20,40,0.45)";
   g.fillRect(0, 0, W, H);
+  // a band across the screen that slides in, with coral rules top and bottom
+  const top = H / 2 - 190, bandH = 250;
   g.save();
-  g.translate((1 - ease) * -W * 0.3, 0);
-  g.globalAlpha = ease;
-  drawCenteredText(g, `STAGE ${s.index + 1} / ${STAGES.length}`, W / 2, H / 2 - 130, 28, COLORS.sky);
-  drawCenteredText(g, C.title, W / 2, H / 2 - 60, 100, COLORS.white);
-  drawCenteredText(g, C.hint, W / 2, H / 2 + 20, 30, COLORS.white);
+  g.translate((1 - ease) * -W, 0);
+  const band = g.createLinearGradient(0, 0, W, 0);
+  band.addColorStop(0, "rgba(11,20,40,0)");
+  band.addColorStop(0.2, "rgba(11,20,40,0.92)");
+  band.addColorStop(0.8, "rgba(11,20,40,0.92)");
+  band.addColorStop(1, "rgba(11,20,40,0)");
+  g.fillStyle = band;
+  g.fillRect(0, top, W, bandH);
+  g.fillStyle = COLORS.coral;
+  g.fillRect(W * 0.2, top, W * 0.6, 3);
+  g.fillRect(W * 0.2, top + bandH - 3, W * 0.6, 3);
   g.restore();
-  const sec = Math.ceil(left / (INTRO_MS / 3));
-  drawCenteredText(g, String(Math.max(1, sec)), W / 2, H / 2 + 110, 72 + 20 * ((left % (INTRO_MS / 3)) / (INTRO_MS / 3)), COLORS.coral);
+  g.save();
+  g.translate((1 - ease) * W * 0.15, 0);
+  g.globalAlpha = ease;
+  drawCenteredText(g, `STAGE ${s.index + 1} OF ${STAGES.length}`, W / 2, top + 42, 26, COLORS.sky);
+  drawCenteredText(g, C.title, W / 2, top + 118, 104, COLORS.white);
+  drawCenteredText(g, C.hint, W / 2, top + 200, 30, "rgba(255,255,255,0.85)");
+  g.restore();
+  // countdown inside a ring that empties
+  const step = INTRO_MS / 3;
+  const sec = Math.ceil(left / step);
+  const cy = top + bandH + 80;
+  g.save();
+  g.strokeStyle = "rgba(255,255,255,0.15)";
+  g.lineWidth = 6;
+  g.beginPath();
+  g.arc(W / 2, cy, 46, 0, Math.PI * 2);
+  g.stroke();
+  g.strokeStyle = COLORS.coral;
+  g.lineCap = "round";
+  g.beginPath();
+  g.arc(W / 2, cy, 46, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ((left % step) / step || 1));
+  g.stroke();
+  g.restore();
+  drawCenteredText(g, String(Math.max(1, sec)), W / 2, cy + 2, 52, COLORS.white);
   if (sec !== lastIntroSecond && sec > 0) {
     lastIntroSecond = sec;
     if (!bot) sfx.tick();
@@ -687,7 +727,7 @@ function drawIntro(s, now) {
   const pace = paceRank(done, today.totals, STAGES.length);
   if (pace) {
     const tail = today.totals.length ? ` · ON PACE FOR #${pace.rank} TODAY` : "";
-    drawCenteredText(g, `RUNNING TOTAL ${done.reduce((a, b) => a + b, 0)}${tail}`, W / 2, H / 2 + 185, 26, COLORS.mint);
+    drawCenteredText(g, `RUNNING TOTAL ${done.reduce((a, b) => a + b, 0)}${tail}`, W / 2, cy + 90, 26, COLORS.mint);
   }
 }
 
@@ -826,6 +866,10 @@ function frame() {
   fx.update(dt);
 
   sky.render(g, W, H, now);
+  if (mode === "play" && session) {
+    const C = STAGES[Math.min(session.index, STAGES.length - 1)];
+    if ("backdrop" in C) C.backdrop(g, W, H, now);
+  }
 
   if (mode === "title") {
     drawGhosts(now);

@@ -199,22 +199,60 @@ export function drawDrone(g, x, y, r, hp, notch, open, left, early, lost) {
  */
 export function drawCover(g, x, y, w, h) {
   g.save();
-  const grad = g.createLinearGradient(x, y, x + w, y);
-  grad.addColorStop(0, "#1B2A4F");
-  grad.addColorStop(1, "#223563");
-  g.fillStyle = grad;
-  g.strokeStyle = "rgba(142,197,255,0.35)";
-  g.lineWidth = 2;
+  // shadow where the panel meets the floor
+  g.fillStyle = "rgba(0,0,0,0.4)";
   g.beginPath();
-  g.roundRect(x, y, w, h, 10);
+  g.ellipse(x + w / 2, y + h, w * 0.75, 9, 0, 0, Math.PI * 2);
   g.fill();
-  g.stroke();
-  g.strokeStyle = "rgba(142,197,255,0.12)";
-  for (let k = 1; k < 4; k++) {
+  // body: dark metal, lit from the left
+  const grad = g.createLinearGradient(x, y, x + w, y);
+  grad.addColorStop(0, "#2A3B66");
+  grad.addColorStop(0.18, "#1F2D52");
+  grad.addColorStop(1, "#16213F");
+  g.fillStyle = grad;
+  g.beginPath();
+  g.roundRect(x, y, w, h, 8);
+  g.fill();
+  // edges the targets slide past
+  g.fillStyle = "rgba(142,197,255,0.55)";
+  g.fillRect(x, y + 6, 3, h - 12);
+  g.fillRect(x + w - 3, y + 6, 3, h - 12);
+  // hazard cap
+  const cap = Math.max(12, w * 0.1);
+  g.save();
+  g.beginPath();
+  g.roundRect(x, y, w, cap, [8, 8, 0, 0]);
+  g.clip();
+  g.fillStyle = "#0B1428";
+  g.fillRect(x, y, w, cap);
+  g.fillStyle = "rgba(255,211,107,0.85)";
+  for (let sx = x - cap; sx < x + w; sx += cap * 1.4) {
     g.beginPath();
-    g.moveTo(x + 8, y + (h * k) / 4);
-    g.lineTo(x + w - 8, y + (h * k) / 4);
+    g.moveTo(sx, y + cap);
+    g.lineTo(sx + cap * 0.7, y + cap);
+    g.lineTo(sx + cap * 1.4, y);
+    g.lineTo(sx + cap * 0.7, y);
+    g.closePath();
+    g.fill();
+  }
+  g.restore();
+  // panel seams and bolts
+  g.strokeStyle = "rgba(142,197,255,0.12)";
+  g.lineWidth = 2;
+  for (let k = 1; k < 3; k++) {
+    const sy = y + cap + ((h - cap) * k) / 3;
+    g.beginPath();
+    g.moveTo(x + 10, sy);
+    g.lineTo(x + w - 10, sy);
     g.stroke();
+  }
+  g.fillStyle = "rgba(142,197,255,0.3)";
+  for (const by of [y + cap + 12, y + h - 12]) {
+    for (const bx of [x + 12, x + w - 12]) {
+      g.beginPath();
+      g.arc(bx, by, 3, 0, Math.PI * 2);
+      g.fill();
+    }
   }
   g.restore();
 }

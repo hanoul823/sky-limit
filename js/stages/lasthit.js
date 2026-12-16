@@ -2,6 +2,7 @@
 import { range } from "../rng.js";
 import { lastHitScore, LAST_HIT_DAMAGE } from "../scoring.js";
 import { drawDrone } from "../draw.js";
+import { drawLane, drawHoverShadow } from "../arena.js";
 
 /**
  * Word shown under each last hit.
@@ -29,6 +30,8 @@ export function lastHitLabel(ms) {
 export class LastHitStage {
   static title = "LAST HIT";
   static hint = "Click a drone the moment its bar turns gold.";
+  /** The lane drawn behind this stage, also during its intro. */
+  static backdrop = drawLane;
 
   /** @param {{ rng: () => number, now: number, w: number, h: number, durationMs?: number, hard?: boolean }} o */
   constructor(o) {
@@ -231,6 +234,7 @@ export class LastHitStage {
       const p = this.pos(d);
       const open = d.state === "alive" && d.shownAt !== null;
       const left = open ? Math.max(0, 1 - (t - d.openAt) / (d.closeAt - d.openAt)) : 0;
+      drawHoverShadow(g, p.x, p.y, r, fade * (d.state === "lost" ? 0.4 : 1));
       g.save();
       g.globalAlpha = fade;
       drawDrone(g, p.x, p.y + Math.sin(now / 300 + d.fx * 9) * 3, r, this.hp(d, t) / 100, LAST_HIT_DAMAGE / 100, open, left,

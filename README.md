@@ -135,6 +135,8 @@ js/fx.js            pooled particles, floating text, screen shake
 js/music.js         synthesized background loop
 js/config.js        public address of card.html
 js/course.js        today's course seeds
+js/arena.js         stage backdrops: the lane and the firing range
+js/sky.js           sky, clouds and ridges behind every screen
 js/ghost.js         record and replay today's leader or the guest pro
 js/event.js         Beat the Pro and team battle settings and standings
 js/coach.js         one tip per run from what the player did
