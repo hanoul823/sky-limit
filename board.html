@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SKY LIMIT — Live Leaderboard</title>
+  <meta name="theme-color" content="#14213D">
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    body { overflow: auto; background: radial-gradient(circle at 50% 0%, #22325a, #0b1428 70%); }
+    .wrap { max-width: 1100px; margin: 0 auto; padding: 40px 32px; }
+    header { display: flex; justify-content: space-between; align-items: end; margin-bottom: 28px; }
+    header .logo { font-size: 72px; }
+    .clock { font-size: 22px; color: var(--muted); text-align: right; }
+    .grid { display: grid; grid-template-columns: 1.6fr 1fr; gap: 28px; }
+    .panel { background: var(--panel); border-radius: 20px; padding: 24px 28px; }
+    .panel h2 { margin: 0 0 14px; color: var(--sky); letter-spacing: 0.14em; font-size: 20px; }
+    #today li { font-size: 34px; padding: 10px 0; grid-template-columns: 54px 200px 1fr; }
+    #today li:nth-child(1) .pts { color: #ffd36b; }
+    #alltime li { font-size: 24px; }
+    #latest { font-size: 22px; min-height: 30px; color: var(--mint); margin-top: 16px; }
+    .flash { animation: flash 1.2s ease-out; }
+    @keyframes flash { from { background: rgba(124,242,198,0.35); } to { background: transparent; } }
+    .stat { font-size: 46px; font-weight: 900; }
+    .rec { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      background: rgba(11,20,40,0.82); z-index: 10; overflow: hidden; }
+    .rec .big { font-size: clamp(48px, 8vw, 120px); font-weight: 900; color: #ffd36b; letter-spacing: 0.04em;
+      animation: pop 0.6s ease-out, glow 1.2s ease-in-out infinite alternate; }
+    .rec .who { font-size: clamp(36px, 5vw, 72px); font-weight: 900; margin-top: 10px; }
+    .rec i { position: absolute; top: -20px; width: 12px; height: 6px; animation: fall linear forwards; }
+    @keyframes pop { from { transform: scale(0.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+    @keyframes glow { to { text-shadow: 0 0 32px rgba(255,211,107,0.9); } }
+    @keyframes fall { to { transform: translateY(110vh) rotate(720deg); } }
+    .live { display: grid; grid-template-columns: 1.2fr 1.4fr 0.9fr; gap: 28px; align-items: center; margin-bottom: 28px; min-height: 132px; }
+    .live .tag { font-size: 18px; font-weight: 900; letter-spacing: 0.16em; color: var(--coral); }
+    .live .tag.idle { color: var(--muted); }
+    .live .stage { font-size: 40px; font-weight: 900; margin-top: 4px; }
+    .live .bar { height: 14px; background: rgba(255,255,255,0.15); border-radius: 8px; overflow: hidden; }
+    .live .bar div { height: 100%; width: 0; background: var(--coral); transition: width 0.25s linear; }
+    .live .pace { font-size: 22px; color: var(--mint); margin-top: 12px; font-weight: 700; }
+    .live .racing { font-size: 18px; color: var(--sky); margin-top: 4px; font-weight: 700; }
+    .live .score { font-size: 64px; font-weight: 900; text-align: right; }
+    .live .score small { display: block; font-size: 16px; color: var(--muted); letter-spacing: 0.12em; }
+    .fs-hint { position: fixed; right: 16px; bottom: 12px; font-size: 14px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="logo"><span class="logo-sky">SKY</span> <span class="logo-limit">LIMIT</span></div>
+      <div class="clock"><div id="clock"></div><div>Live leaderboard · works offline</div></div>
+    </header>
+    <section class="panel live" id="live" aria-live="polite">
+      <div><div class="tag idle" id="live-tag">WAITING FOR A CHALLENGER</div><div class="stage" id="live-stage">Step up and play</div></div>
+      <div><div class="bar"><div id="live-fill"></div></div><div class="pace" id="live-pace"></div><div class="racing" id="live-racing"></div></div>
+      <div class="score" id="live-score"></div>
+    </section>
+    <div class="grid">
+      <section class="panel">
+        <h2>TODAY · TOP 10</h2>
+        <ol id="today"></ol>
+        <div id="latest"></div>
+      </section>
+      <div>
+        <section class="panel">
+          <h2>ALL-TIME BEST</h2>
+          <ol id="alltime"></ol>
+        </section>
+        <section class="panel" style="margin-top: 28px">
+          <h2>RUNS TODAY</h2>
+          <div class="stat" id="count">0</div>
+          <div class="muted" id="avg"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+  <div class="fs-hint" id="fs-hint">Click anywhere for fullscreen</div>
+  <div id="rec" class="rec hidden"><div class="big">NEW DAILY RECORD</div><div class="who" id="rec-who"></div></div>
+  <script type="module">
+    import { Leaderboard, defaultStorage } from "./js/leaderboard.js";
+    import { createBus } from "./js/bus.js";
+    import { setupOffline } from "./js/offline.js";
+
+    const board = new Leaderboard(defaultStorage());
+    const el = (id) => document.getElementById(id);
+
+    function fill(ol, list, highlightId) {
+      ol.className = "board";
+      ol.innerHTML = "";
+      if (!list.length) {
+        const li = document.createElement("li");
+        li.className = "empty";
+        li.textContent = "Waiting for the first run…";
+        ol.appendChild(li);
+        return;
+      }
+      for (const e of list) {
+        const li = document.createElement("li");
+        if (e.id === highlightId) li.classList.add("me", "flash");
+        const ini = document.createElement("span"); ini.className = "ini"; ini.textContent = e.initials;
+        const pts = document.createElement("span"); pts.className = "pts"; pts.textContent = e.total;
+        if (e.id === list[0].id && ol.id === "today") ini.textContent = "♛ " + e.initials;
+        li.append(ini, pts);
+        ol.appendChild(li);
+      }
+    }
+
+    function render(highlightId) {
+      fill(el("today"), board.topToday(10), highlightId);
+      fill(el("alltime"), board.topAll(5), highlightId);
+      const today = board.today();
+      el("count").textContent = String(today.length);
+      el("avg").textContent = today.length
+        ? `Average score ${Math.round(today.reduce((a, e) => a + e.total, 0) / today.length)}`
+        : "";
+      if (highlightId) {
+        const e = today.find((x) => x.id === highlightId);
+        if (e) el("latest").textContent = `New run: ${e.initials} scored ${e.total} (${e.rank})`;
+      }
+    }
+
+    let recTimer = 0;
+    function celebrate(id) {
+      const e = board.today().find((x) => x.id === id);
+      if (!e) return;
+      const rec = el("rec");
+      el("rec-who").textContent = `${e.initials} · ${e.total}`;
+      rec.querySelectorAll("i").forEach((n) => n.remove());
+      const colors = ["#FF6B5B", "#8EC5FF", "#7CF2C6", "#FFD36B", "#FFFFFF"];
+      for (let k = 0; k < 90; k++) {
+        const c = document.createElement("i");
+        c.style.left = `${Math.random() * 100}%`;
+        c.style.background = colors[k % colors.length];
+        c.style.animationDuration = `${2.5 + Math.random() * 2.5}s`;
+        c.style.animationDelay = `${Math.random() * 1.5}s`;
+        rec.appendChild(c);
+      }
+      rec.classList.remove("hidden");
+      clearTimeout(recTimer);
+      recTimer = setTimeout(() => rec.classList.add("hidden"), 8000);
+    }
+
+    // Live view of the run in progress, so the queue can watch.
+    let liveAt = 0;
+    let endUntil = 0;
+    function idle() {
+      const best = board.topToday(1)[0];
+      el("live-tag").textContent = "WAITING FOR A CHALLENGER";
+      el("live-tag").className = "tag idle";
+      el("live-stage").textContent = best ? `Beat ${best.initials} · ${best.total}` : "Be the first today";
+      el("live-fill").style.width = "0";
+      el("live-pace").textContent = "";
+      el("live-racing").textContent = "";
+      el("live-score").textContent = "";
+    }
+    function showLive(m) {
+      liveAt = Date.now();
+      endUntil = 0;
+      el("live-tag").textContent = m.demo ? "DEMO RUN" : "NOW PLAYING";
+      el("live-tag").className = "tag";
+      el("live-stage").textContent = `${m.stage} · ${m.step}/${m.of}`;
+      el("live-fill").style.width = `${Math.round(m.progress * 100)}%`;
+      el("live-pace").textContent = m.pace ? `On pace for #${m.pace} of ${m.players + 1} today` : m.players ? "" : "First run of the day";
+      el("live-racing").textContent = m.racing ? `Racing ${m.racing}` : "";
+      el("live-score").innerHTML = "";
+      const small = document.createElement("small"); small.textContent = "SCORE";
+      el("live-score").append(small, String(m.running));
+    }
+    function endLive(m) {
+      liveAt = 0;
+      if (m.aborted || m.demo) { idle(); return; }
+      el("live-tag").textContent = "FINAL";
+      el("live-stage").textContent = m.rank || "";
+      el("live-fill").style.width = "100%";
+      el("live-pace").textContent = "Entering initials…";
+      el("live-score").innerHTML = "";
+      const small = document.createElement("small"); small.textContent = "SCORE";
+      el("live-score").append(small, String(m.total));
+      endUntil = Date.now() + 20000;
+    }
+    setInterval(() => {
+      const now = Date.now();
+      if (liveAt && now - liveAt > 4000) { liveAt = 0; idle(); }
+      if (endUntil && now > endUntil) { endUntil = 0; idle(); }
+    }, 1000);
+
+    createBus((msg) => {
+      if (msg && msg.type === "live") { showLive(msg); return; }
+      if (msg && msg.type === "live-end") { endLive(msg); return; }
+      render(msg && msg.type === "score" ? msg.id : undefined);
+      if (msg && msg.type === "score") { endUntil = 0; idle(); }
+      if (msg && msg.type === "score" && msg.record) celebrate(msg.id);
+    });
+    document.addEventListener("click", () => {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+    });
+    document.addEventListener("fullscreenchange", () => el("fs-hint").classList.toggle("hidden", !!document.fullscreenElement));
+    idle();
+    setInterval(() => render(), 5000); // safety net if a message is ever missed
+    setInterval(() => { el("clock").textContent = new Date().toLocaleTimeString("en-US"); }, 1000);
+    render();
+    setupOffline();
+  </script>
+</body>
+</html>

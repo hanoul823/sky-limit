@@ -1,0 +1,813 @@
+// @ts-check
+import { Session, STAGES, INTRO_MS } from "./session.js";
+import { Leaderboard, defaultStorage, dayOf } from "./leaderboard.js";
+import { createBus } from "./bus.js";
+import { ALPHABET, publicInitials } from "./initials.js";
+import { Sky } from "./sky.js";
+import { Sfx } from "./audio.js";
+import { Music } from "./music.js";
+import { Fx } from "./fx.js";
+import { Bot } from "./bot.js";
+import { mulberry32, range } from "./rng.js";
+import { COLORS, drawCenteredText, drawCrosshair, drawEnemy, drawAlly, drawRadar, drawGhostCrosshair } from "./draw.js";
+import { playerType, statTopPct, crowdAverage, paceRank, cardUrl, placeAmong, placeText } from "./profile.js";
+import { applyMovement, pointerLock } from "./input.js";
+import { setupOffline } from "./offline.js";
+import { daySeed } from "./course.js";
+import { GhostRecorder, GhostStore, ghostPos, ghostHitsBy } from "./ghost.js";
+import { coachTip, tipText } from "./coach.js";
+import { Health, healthLine } from "./health.js";
+import { cardBase } from "./config.js";
+import { encodeQR, drawQR } from "./qr.js";
+import { ReactionStage } from "./stages/reaction.js";
+import { median } from "./scoring.js";
+import { FlickStage } from "./stages/flick.js";
+import { TrackStage } from "./stages/track.js";
+
+/** Booth timing rules (ms). */
+const IDLE_ABORT_MS = 15000;   // nobody touching the mouse mid-run → back to title
+const RESULT_IDLE_MS = 25000;  // left on the score screen → auto-save and reset
+const SAVED_RETURN_MS = 15000; // after saving → back to title (time to scan the QR)
+const COUNT_UP_MS = 1400;      // score count-up on the result screen
+const QR_CELL_PX = 8;          // whole pixels per QR module, so every module is the same size
+const LIVE_EVERY_MS = 250;     // how often the leaderboard window hears about the run in progress
+const CONFETTI = [COLORS.coral, COLORS.sky, COLORS.mint, "#FFD36B", COLORS.white];
+
+const params = new URLSearchParams(location.search);
+const el = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
+
+const canvas = /** @type {HTMLCanvasElement} */ (el("game"));
+const g = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
+const radarCanvas = /** @type {HTMLCanvasElement} */ (el("res-radar"));
+const qrCanvas = /** @type {HTMLCanvasElement} */ (el("res-qr"));
+const board = new Leaderboard(defaultStorage());
+const bus = createBus((msg) => { if (msg?.type === "refresh" || msg?.type === "score") renderTitleBoard(); });
+const sky = new Sky(7);
+const sfx = new Sfx();
+const music = new Music(() => sfx.ctx);
+const fx = new Fx();
+const lock = pointerLock(canvas, params.get("lock") !== "0");
+const resultCard = /** @type {HTMLElement} */ (document.querySelector("#result .card"));
+
+const settings = {
+  hard: params.get("hard") === "1",
+  demo: params.get("demo") === "1",
+  /** Everyone plays the same course today (?course=random turns it off). */
+  daily: params.get("course") !== "random",
+  /** Reduced motion: no shake, fewer particles, no pulsing. */
+  calm: params.get("motion") === "low" || matchMedia("(prefers-reduced-motion: reduce)").matches,
+};
+const ghostStore = new GhostStore(localStorage);
+const health = new Health(performance.now());
+/** @type {import("./ghost.js").Ghost | null} */
+let ghost = null;
+let recorder = new GhostRecorder();
+/** @type {number[]} track path of the run that just finished */
+let lastRecording = [];
+let lastCourse = { seed: 0, daily: false, hard: false };
+let ghostTrack = { on: 0, total: 0 };
+let lastLiveAt = 0;
+let lastHudBest = "";
+let boardOpened = false;
+
+/** @typedef {"title" | "play" | "result" | "saved"} Mode */
+/** @typedef {import("./session.js").Summary} Summary */
+/** @type {Mode} */
+let mode = "title";
+/** @type {Session | null} */
+let session = null;
+/** @type {Bot | null} */
+let bot = null;
+/** @type {Summary | null} */
+let lastSummary = null;
+/** Profile numbers worked out when the result screen opens. */
+let lastProfile = { statPct: [0, 0, 0], avg: /** @type {number[] | null} */ (null), tip: /** @type {import("./coach.js").Tip | null} */ (null) };
+let lastInputAt = performance.now();
+let modeAt = performance.now();
+let pointer = { x: -100, y: -100 };
+let W = 0, H = 0;
+let initials = [0, 0, 0];
+let activeSlot = 0;
+let lastFrame = performance.now();
+let demoResult = false;
+/** Snapshot of today's board taken when a run starts (for the HUD and pace). */
+let today = { totals: /** @type {number[]} */ ([]), best: /** @type {import("./leaderboard.js").Entry | null} */ (null) };
+let lastIntroSecond = -1;
+let wasLocked = false;
+let lastMoteAt = 0;
+let lastCountTick = 0;
+
+// ---------- layout ----------
+function resize() {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = Math.round(W * dpr);
+  canvas.height = Math.round(H * dpr);
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (session) session.resize(W, H);
+  fitCard();
+}
+window.addEventListener("resize", resize);
+resize();
+
+// ---------- screens ----------
+/** @param {Mode} m */
+function setMode(m) {
+  mode = m;
+  modeAt = performance.now();
+  el("title").classList.toggle("hidden", m !== "title");
+  el("result").classList.toggle("hidden", m !== "result" && m !== "saved");
+  el("hud").classList.toggle("hidden", m !== "play");
+  el("hud-best").classList.toggle("hidden", m !== "play");
+  el("initials-box").classList.toggle("hidden", m !== "result" || demoResult);
+  el("saved-box").classList.toggle("hidden", m !== "saved");
+  canvas.style.cursor = m === "play" ? "none" : "default";
+  resultCard.classList.toggle("is-saved", m === "saved");
+  if (m === "result" || m === "saved") fitCard();
+  if (m === "title") {
+    renderTitleBoard();
+    fx.clear();
+  }
+}
+
+/**
+ * @param {HTMLElement} ol
+ * @param {import("./leaderboard.js").Entry[]} list
+ * @param {string} [meId]
+ */
+function fillBoard(ol, list, meId) {
+  ol.className = "board";
+  ol.innerHTML = "";
+  if (list.length === 0) {
+    const li = document.createElement("li");
+    li.className = "empty";
+    li.textContent = "No runs yet. Be the first!";
+    ol.appendChild(li);
+    return;
+  }
+  for (const e of list) {
+    const li = document.createElement("li");
+    if (e.id === meId) li.classList.add("me");
+    const ini = document.createElement("span");
+    ini.className = "ini";
+    ini.textContent = e.initials;
+    const pts = document.createElement("span");
+    pts.className = "pts";
+    pts.textContent = String(e.total);
+    li.append(ini, pts);
+    ol.appendChild(li);
+  }
+}
+
+function renderTitleBoard() {
+  fillBoard(el("title-top"), board.topToday(5));
+}
+
+// ---------- run lifecycle ----------
+function startRun(withBot = false) {
+  sfx.unlock();
+  if (params.get("kiosk") === "1" && !document.fullscreenElement) {
+    document.documentElement.requestFullscreen?.().catch(() => {});
+  }
+  if (params.get("board") === "2" && !boardOpened && !withBot) void openBoard(true);
+  const quick = params.get("quick") === "1"; // short run for testing and video takes
+  const day = dayOf(Date.now());
+  session = new Session({
+    now: performance.now(), w: W, h: H, hard: settings.hard,
+    seed: settings.daily ? daySeed(day) : undefined, daily: settings.daily,
+    durations: quick ? { flick: 8000, track: 6000 } : undefined,
+    trials: quick ? 3 : undefined,
+  });
+  bot = withBot ? new Bot(mulberry32(Math.floor(Math.random() * 2 ** 31)), 0.55 + Math.random() * 0.35) : null;
+  const todays = board.today();
+  today = { totals: todays.map((e) => e.total), best: board.topToday(1)[0] ?? null };
+  ghost = settings.daily && !quick ? ghostStore.load(day, session.seed, settings.hard) : null;
+  if (ghost && !todays.some((e) => e.id === ghost?.id)) ghost = null; // its score was cleared
+  recorder = new GhostRecorder();
+  ghostTrack = { on: 0, total: 0 };
+  lastHudBest = "";
+  setHudBest(ghost
+    ? `RACING ${ghost.initials} · ${ghost.total}`
+    : today.best ? `TODAY'S BEST  ${today.best.initials} · ${today.best.total}` : "NO SCORE YET TODAY · SET THE BAR");
+  if (!bot) health.runs++;
+  fx.clear();
+  lastIntroSecond = -1;
+  wasLocked = false;
+  lastInputAt = performance.now();
+  demoResult = false;
+  setMode("play");
+  if (!bot) {
+    music.start();
+    lock.request();
+  }
+}
+
+function abortRun() {
+  lock.release();
+  bus.post({ type: "live-end", aborted: true });
+  session = null;
+  bot = null;
+  music.stop();
+  setMode("title");
+}
+
+function finishRun() {
+  if (!session) return;
+  const sum = session.summary();
+  lastSummary = sum;
+  lastRecording = recorder.track;
+  lastCourse = { seed: session.seed, daily: session.daily, hard: session.hard };
+  bus.post({ type: "live-end", demo: !!bot, total: sum.total, rank: sum.rank });
+  session = null;
+  lock.release();
+  music.stop();
+  sfx.finish();
+  const isDemo = !!bot;
+  bot = null; // demo runs are never saved
+  showResult(sum, isDemo);
+}
+
+/**
+ * @param {Summary} sum
+ * @param {boolean} isDemo
+ */
+function showResult(sum, isDemo) {
+  const todays = board.today();
+  const others = todays.map((e) => e.total);
+  const type = playerType(sum.scores);
+  lastProfile = {
+    statPct: statTopPct(sum.scores, todays),
+    avg: crowdAverage(todays),
+    tip: coachTip(sum),
+  };
+  el("res-coach-t").textContent = tipText(lastProfile.tip);
+  demoResult = isDemo;
+  el("res-rank").textContent = sum.rank;
+  el("res-total").textContent = "0";
+  el("res-type").textContent = type.name;
+  el("res-type-line").textContent = type.line;
+  el("res-react").textContent = sum.reactionMs ? `${sum.reactionMs} ms` : "–";
+  el("res-acc").textContent = `${Math.round(sum.accuracy * 100)}%`;
+  el("res-track").textContent = `${Math.round(sum.trackRatio * 100)}%`;
+  const crowd = lastProfile.avg !== null;
+  ["res-react-p", "res-acc-p", "res-track-p"].forEach((id, i) => {
+    el(id).textContent = crowd ? `Top ${lastProfile.statPct[i]}% today` : "";
+  });
+  const pl = placeAmong(sum.total, others);
+  el("res-beat").textContent = isDemo
+    ? "DEMO RUN · Click to play"
+    : pl.of > 1 ? placeText(pl.place, pl.of, "today") : "First run of the day. Set the bar!";
+  initials = [0, 0, 0];
+  activeSlot = 0;
+  renderInitials();
+  setMode("result");
+  drawResultRadar(0);
+}
+
+/** @param {number} grow 0..1 */
+function drawResultRadar(grow) {
+  if (!lastSummary) return;
+  const rg = /** @type {CanvasRenderingContext2D} */ (radarCanvas.getContext("2d"));
+  rg.clearRect(0, 0, radarCanvas.width, radarCanvas.height);
+  const r = radarCanvas.width * 0.3;
+  drawRadar(rg, radarCanvas.width / 2, radarCanvas.height * 0.53, r, lastSummary.scores, lastProfile.avg, grow);
+}
+
+/** Show the final score at once (the player saved before the count-up finished). */
+function finishCountUp() {
+  if (!lastSummary) return;
+  el("res-total").textContent = String(lastSummary.total);
+  drawResultRadar(1);
+}
+
+/** Scale the result card to fill the screen: readable on a booth TV, never cut off on a laptop. */
+function fitCard() {
+  if (!resultCard || el("result").classList.contains("hidden")) return;
+  resultCard.style.transform = "none";
+  const w = resultCard.offsetWidth, h = resultCard.offsetHeight;
+  if (!w || !h) return;
+  const s = Math.min((W * 0.94) / w, (H * 0.94) / h, 1.8);
+  resultCard.style.transform = `scale(${s.toFixed(3)})`;
+}
+
+function renderInitials() {
+  const box = el("initials");
+  box.innerHTML = "";
+  initials.forEach((idx, i) => {
+    const slot = document.createElement("div");
+    slot.className = "slot" + (i === activeSlot ? " active" : "");
+    const up = document.createElement("button");
+    up.textContent = "▲";
+    up.setAttribute("aria-label", `Next letter for slot ${i + 1}`);
+    up.onclick = () => { activeSlot = i; cycle(i, 1); };
+    const ch = document.createElement("div");
+    ch.className = "ch";
+    ch.textContent = ALPHABET[idx];
+    ch.onclick = () => { activeSlot = i; renderInitials(); };
+    const down = document.createElement("button");
+    down.textContent = "▼";
+    down.setAttribute("aria-label", `Previous letter for slot ${i + 1}`);
+    down.onclick = () => { activeSlot = i; cycle(i, -1); };
+    slot.append(up, ch, down);
+    box.appendChild(slot);
+  });
+}
+
+/**
+ * @param {number} i
+ * @param {number} d
+ */
+function cycle(i, d) {
+  initials[i] = (initials[i] + d + ALPHABET.length) % ALPHABET.length;
+  renderInitials();
+}
+
+/** @param {string} raw */
+function saveScore(raw) {
+  if (!lastSummary || mode !== "result" || demoResult) return;
+  finishCountUp();
+  const s = lastSummary;
+  const before = board.today().length;
+  const entry = board.add({
+    initials: publicInitials(raw), total: s.total, rank: s.rank, scores: s.scores,
+    reactionMs: s.reactionMs, accuracy: s.accuracy, trackRatio: s.trackRatio,
+  });
+  const place = board.placeToday(entry.id);
+  const of = before + 1;
+  const record = place === 1 && before > 0;
+  bus.post({ type: "score", id: entry.id, record });
+  el("saved-place").textContent = `${placeText(place, of, "today")} · ${entry.initials}`;
+  el("saved-summary").textContent = `${s.rank} · ${s.total} · ${playerType(s.scores).name}`;
+  fillBoard(el("saved-top"), board.topToday(5), entry.id);
+  const banner = el("record-banner");
+  banner.classList.toggle("hidden", place !== 1);
+  banner.textContent = record ? "NEW DAILY RECORD!" : "FIRST ON TODAY'S BOARD";
+  if (place === 1) {
+    fx.confetti(W, record ? 160 : 70, CONFETTI);
+    if (record) sfx.record(); else sfx.milestone();
+  }
+  if (place === 1 && lastCourse.daily && lastRecording.length) {
+    ghostStore.save({
+      day: dayOf(entry.ts), seed: lastCourse.seed, hard: lastCourse.hard, id: entry.id, initials: entry.initials,
+      total: entry.total, reaction: s.reaction?.times ?? [], flickHits: s.flick?.hitAt ?? [], track: lastRecording,
+    });
+  }
+  drawCardQR(entry, place, of);
+  setMode("saved");
+}
+
+/**
+ * @param {import("./leaderboard.js").Entry} entry
+ * @param {number} place
+ * @param {number} of
+ */
+function drawCardQR(entry, place, of) {
+  const qg = /** @type {CanvasRenderingContext2D} */ (qrCanvas.getContext("2d"));
+  qg.clearRect(0, 0, qrCanvas.width, qrCanvas.height);
+  try {
+    const url = cardUrl(cardBase(), {
+      initials: entry.initials, total: entry.total, scores: /** @type {number[]} */ (entry.scores),
+      place, of, statPct: lastProfile.statPct, day: dayOf(entry.ts), tip: lastProfile.tip,
+    });
+    const qr = encodeQR(url, "M");
+    const px = (qr.size + 8) * QR_CELL_PX; // 4-module quiet zone on each side
+    qrCanvas.width = px;
+    qrCanvas.height = px;
+    drawQR(qg, qr.modules, 0, 0, px);
+    qrCanvas.dataset.url = url;
+  } catch {
+    qrCanvas.dataset.url = "";
+  }
+}
+
+// ---------- input ----------
+/** @param {PointerEvent} ev */
+function toLocal(ev) {
+  const r = canvas.getBoundingClientRect();
+  return { x: ev.clientX - r.left, y: ev.clientY - r.top };
+}
+
+window.addEventListener("pointermove", (ev) => {
+  lastInputAt = performance.now();
+  pointer = lock.locked() ? applyMovement(pointer, ev.movementX, ev.movementY, W, H) : toLocal(ev);
+  if (mode === "play" && session && !bot) session.pointerMove(pointer.x, pointer.y);
+});
+
+canvas.addEventListener("pointerdown", (ev) => {
+  lastInputAt = performance.now();
+  if (mode !== "play" || !session) return;
+  if (bot) { // a real person grabbed the mouse during the demo: start a real run
+    startRun(false);
+    return;
+  }
+  if (!lock.locked()) lock.request(); // re-lock after Esc
+  const p = lock.locked() ? pointer : toLocal(ev);
+  // ev.timeStamp uses the same clock as performance.now(), and is closer to the real click.
+  const outcome = session.pointerDown(p.x, p.y, ev.timeStamp || performance.now());
+  feedback(outcome, p.x, p.y);
+});
+
+/**
+ * Sound, sparks and shake for one click.
+ * @param {string} outcome
+ * @param {number} x
+ * @param {number} y
+ */
+function feedback(outcome, x, y) {
+  const st = session?.stage;
+  if (outcome === "hit") {
+    if (st instanceof FlickStage) {
+      sfx.streakHit(st.streak);
+      fx.burst(x, y, COLORS.coral, 16, 420);
+      fx.burst(x, y, COLORS.white, 6, 220);
+      fx.shake(2.5);
+      if (st.streak > 0 && st.streak % 5 === 0) {
+        fx.text(x, y - 40, `x${st.streak} STREAK`, COLORS.mint, 30);
+        sfx.milestone();
+      }
+    } else {
+      sfx.hit();
+      fx.burst(x, y, COLORS.mint, 18, 360);
+    }
+  } else if (outcome === "miss") {
+    sfx.miss();
+    fx.burst(x, y, "rgba(255,255,255,0.6)", 6, 160);
+    if (st instanceof ReactionStage) { fx.shake(9); fx.text(x, y - 30, "+40 ms", COLORS.coral, 26); }
+    else { fx.shake(3); fx.text(x, y - 30, "MISS", COLORS.coral, 22); }
+  } else if (outcome === "ally") {
+    sfx.ally();
+    fx.burst(x, y, COLORS.sky, 22, 300);
+    fx.shake(12);
+    fx.text(x, y - 40, "ALLY HIT  −60", COLORS.coral, 30);
+  }
+}
+
+el("title").addEventListener("click", () => startRun(false));
+el("start-btn").addEventListener("click", (ev) => { ev.stopPropagation(); startRun(false); });
+el("save-btn").addEventListener("click", () => saveScore(initials.map((i) => ALPHABET[i]).join("")));
+el("skip-btn").addEventListener("click", () => setMode("title"));
+el("again-btn").addEventListener("click", () => startRun(false));
+el("result").addEventListener("click", (ev) => {
+  lastInputAt = performance.now();
+  if (demoResult && mode === "result") startRun(false);
+  ev.stopPropagation();
+});
+
+window.addEventListener("keydown", (ev) => {
+  lastInputAt = performance.now();
+  if (ev.ctrlKey && ev.shiftKey && ev.key.toLowerCase() === "o") {
+    ev.preventDefault();
+    openOperator();
+    return;
+  }
+  if (mode === "result" && !demoResult) {
+    const k = ev.key.toUpperCase();
+    if (k.length === 1 && ALPHABET.includes(k)) {
+      initials[activeSlot] = ALPHABET.indexOf(k);
+      activeSlot = Math.min(2, activeSlot + 1);
+      renderInitials();
+    } else if (ev.key === "Backspace") {
+      activeSlot = Math.max(0, activeSlot - 1);
+      renderInitials();
+    } else if (ev.key === "Enter") {
+      saveScore(initials.map((i) => ALPHABET[i]).join(""));
+    }
+    return;
+  }
+  if (ev.key.toLowerCase() === "m") {
+    sfx.enabled = !sfx.enabled;
+    music.enabled = sfx.enabled;
+    if (!music.enabled) music.stop();
+  } else if (mode === "title" && (ev.key === "Enter" || ev.key === " ")) {
+    startRun(false);
+  }
+});
+
+// ---------- operator menu ----------
+const op = /** @type {HTMLDialogElement} */ (el("operator"));
+function openOperator() {
+  lock.release(); // staff need a normal cursor in the menu
+  refreshOperator();
+  if (!op.open) op.showModal();
+}
+function refreshOperator() {
+  el("op-sound").textContent = `Sound: ${sfx.enabled ? "on" : "off"}`;
+  el("op-music").textContent = `Music: ${music.enabled ? "on" : "off"}`;
+  el("op-diff").textContent = `Difficulty: ${settings.hard ? "hard" : "normal"}`;
+  el("op-demo").textContent = `Demo mode: ${settings.demo ? "on" : "off"}`;
+  el("op-course").textContent = `Course: ${settings.daily ? "same for everyone today" : "random each run"}`;
+  el("op-motion").textContent = `Motion: ${settings.calm ? "reduced" : "full"}`;
+  el("op-health").textContent = healthLine(health.snapshot(performance.now()));
+  el("op-stats").textContent = `Runs today: ${board.today().length} · all time: ${board.all().length} · card link: ${cardBase()}`;
+}
+el("op-close").onclick = () => op.close();
+el("op-board").onclick = () => { void openBoard(); };
+el("op-course").onclick = () => { settings.daily = !settings.daily; refreshOperator(); };
+el("op-motion").onclick = () => { settings.calm = !settings.calm; applyMotion(); refreshOperator(); };
+el("op-full").onclick = () => {
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  else document.documentElement.requestFullscreen?.().catch(() => {});
+};
+el("op-sound").onclick = () => { sfx.enabled = !sfx.enabled; refreshOperator(); };
+el("op-music").onclick = () => { music.enabled = !music.enabled; if (!music.enabled) music.stop(); refreshOperator(); };
+el("op-diff").onclick = () => { settings.hard = !settings.hard; refreshOperator(); };
+el("op-demo").onclick = () => { settings.demo = !settings.demo; refreshOperator(); };
+el("op-csv").onclick = () => {
+  const blob = new Blob([board.toCSV()], { type: "text/csv" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `skylimit-scores-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+el("op-clear").onclick = () => {
+  if (confirm("Clear all of today's scores? This cannot be undone.")) {
+    board.clearToday();
+    ghostStore.clear();
+    bus.post({ type: "refresh" });
+    refreshOperator();
+    renderTitleBoard();
+  }
+};
+
+// ---------- drawing ----------
+const ghostRng = mulberry32(42);
+/** @type {{ x: number, y: number, r: number, at: number, kind: string }[]} */
+const ghosts = [];
+
+/**
+ * Decorative targets popping on the title screen so the booth screen never looks frozen.
+ * @param {number} now
+ */
+function drawGhosts(now) {
+  if (ghosts.length < 3 && ghostRng() < 0.03) {
+    ghosts.push({ x: range(ghostRng, 0.05, 0.95) * W, y: range(ghostRng, 0.1, 0.95) * H, r: range(ghostRng, 18, 30), at: now, kind: ghostRng() < 0.25 ? "ally" : "enemy" });
+  }
+  for (let i = ghosts.length - 1; i >= 0; i--) {
+    const gh = ghosts[i];
+    const age = (now - gh.at) / 1400;
+    if (age >= 1) { ghosts.splice(i, 1); continue; }
+    g.globalAlpha = 0.35 * Math.sin(age * Math.PI);
+    if (gh.kind === "enemy") drawEnemy(g, gh.x, gh.y, gh.r, 1 - age);
+    else drawAlly(g, gh.x, gh.y, gh.r);
+    g.globalAlpha = 1;
+  }
+}
+
+/**
+ * @param {Session} s
+ * @param {number} now
+ */
+function drawIntro(s, now) {
+  const C = STAGES[s.index];
+  const elapsed = now - s.phaseAt;
+  const left = Math.max(0, INTRO_MS - elapsed);
+  const slide = Math.min(1, elapsed / 260);
+  const ease = 1 - Math.pow(1 - slide, 3);
+  g.fillStyle = "rgba(11,20,40,0.5)";
+  g.fillRect(0, 0, W, H);
+  g.save();
+  g.translate((1 - ease) * -W * 0.3, 0);
+  g.globalAlpha = ease;
+  drawCenteredText(g, `STAGE ${s.index + 1} / ${STAGES.length}`, W / 2, H / 2 - 130, 28, COLORS.sky);
+  drawCenteredText(g, C.title, W / 2, H / 2 - 60, 100, COLORS.white);
+  drawCenteredText(g, C.hint, W / 2, H / 2 + 20, 30, COLORS.white);
+  g.restore();
+  const sec = Math.ceil(left / (INTRO_MS / 3));
+  drawCenteredText(g, String(Math.max(1, sec)), W / 2, H / 2 + 110, 72 + 20 * ((left % (INTRO_MS / 3)) / (INTRO_MS / 3)), COLORS.coral);
+  if (sec !== lastIntroSecond && sec > 0) {
+    lastIntroSecond = sec;
+    if (!bot) sfx.tick();
+  }
+  // C: running total and where that pace would land today
+  const done = s.results.map((r) => r.score);
+  const pace = paceRank(done, today.totals, STAGES.length);
+  if (pace) {
+    const tail = today.totals.length ? ` · ON PACE FOR #${pace.rank} TODAY` : "";
+    drawCenteredText(g, `RUNNING TOTAL ${done.reduce((a, b) => a + b, 0)}${tail}`, W / 2, H / 2 + 185, 26, COLORS.mint);
+  }
+}
+
+function updateHud() {
+  if (!session) return;
+  const C = STAGES[Math.min(session.index, STAGES.length - 1)];
+  el("hud-stage").textContent = C.title;
+  el("hud-step").textContent = `${Math.min(session.index + 1, STAGES.length)}/${STAGES.length}`;
+  el("hud-fill").style.width = `${Math.round(session.progress() * 100)}%`;
+  el("hud-info").textContent = session.phase === "play" ? session.stage.hud() : "";
+}
+
+/**
+ * Track stage: trail while locked, a soft blip when the lock starts.
+ * @param {number} now
+ */
+function trackEffects(now) {
+  const st = session?.stage;
+  if (!(st instanceof TrackStage)) { wasLocked = false; return; }
+  if (st.locked && !wasLocked && !bot) sfx.lock();
+  wasLocked = st.locked;
+  if (st.locked && now - lastMoteAt > 40) {
+    lastMoteAt = now;
+    const p = st.pos(now);
+    fx.mote(p.x, p.y, COLORS.mint);
+  }
+}
+
+// ---------- race today's leader ----------
+/** @param {string} text */
+function setHudBest(text) {
+  if (text === lastHudBest) return;
+  lastHudBest = text;
+  el("hud-best").textContent = text;
+}
+
+/**
+ * Record this run's track path, and draw the leader's ghost racing alongside.
+ * @param {number} now
+ * @param {number} dt
+ */
+function raceGhost(now, dt) {
+  const st = session?.stage;
+  if (!st) return;
+  if (st instanceof TrackStage) {
+    if (bot) recorder.sample(now - st.start, bot.x, bot.y, W, H);
+    else recorder.sample(now - st.start, pointer.x, pointer.y, W, H);
+  }
+  if (!ghost) return;
+  const who = ghost.initials;
+  if (st instanceof ReactionStage) {
+    const theirs = Math.round(median(ghost.reaction));
+    const mine = st.times.length ? `  ·  YOU ${Math.round(median(st.times))} ms` : "";
+    setHudBest(`RACING ${who} · ${theirs} ms${mine}`);
+    const lap = ghost.reaction[st.times.length - 1];
+    if (st.state === "feedback" && lap !== undefined) {
+      drawCenteredText(g, `${who} ${Math.round(lap)} ms`, W / 2, H / 2 + 140, 30, COLORS.sky);
+    }
+  } else if (st instanceof FlickStage) {
+    setHudBest(`${who} ${ghostHitsBy(ghost.flickHits, now - st.start)} HITS  ·  YOU ${st.hits}`);
+  } else if (st instanceof TrackStage) {
+    const t = now - st.start;
+    const p = ghostPos(ghost.track, t, W, H);
+    if (p) {
+      drawGhostCrosshair(g, p.x, p.y, who);
+      if (t > st.grace) {
+        const glider = st.pos(now);
+        ghostTrack.total += dt;
+        if (Math.hypot(p.x - glider.x, p.y - glider.y) <= st.radius() * 1.1) ghostTrack.on += dt;
+      }
+    }
+    const theirs = ghostTrack.total ? Math.round((100 * ghostTrack.on) / ghostTrack.total) : 0;
+    const mine = st.totalMs ? Math.round((100 * st.onMs) / st.totalMs) : 0;
+    setHudBest(`${who} ${theirs}%  ·  YOU ${mine}%`);
+  }
+}
+
+// ---------- live view on the leaderboard screen ----------
+/** @param {number} now */
+function postLive(now) {
+  if (!session || now - lastLiveAt < LIVE_EVERY_MS) return;
+  lastLiveAt = now;
+  const done = session.results.map((r) => r.score);
+  const partial = session.phase === "play" ? session.stage.result().score : 0;
+  const pace = today.totals.length ? paceRank(done, today.totals, STAGES.length) : null;
+  const C = STAGES[Math.min(session.index, STAGES.length - 1)];
+  bus.post({
+    type: "live", demo: !!bot, stage: C.title, step: Math.min(session.index + 1, STAGES.length), of: STAGES.length,
+    progress: session.progress(), running: Math.round(done.reduce((a, b) => a + b, 0) + partial),
+    pace: pace ? pace.rank : null, players: today.totals.length,
+    racing: ghost ? `${ghost.initials} · ${ghost.total}` : null,
+  });
+}
+
+/**
+ * Open the leaderboard window, on the second screen when the browser can tell where it is.
+ * @param {boolean} [auto] opened by the launcher on the first click: only when a second screen exists,
+ *   so a one-monitor booth never gets a window on top of the game.
+ */
+async function openBoard(auto = false) {
+  if (auto && Reflect.get(screen, "isExtended") !== true) return;
+  let features = "popup,width=900,height=1000";
+  try {
+    const getScreens = Reflect.get(window, "getScreenDetails");
+    if (typeof getScreens === "function") {
+      const sd = await getScreens.call(window);
+      const other = sd.screens.find((/** @type {any} */ s) => s !== sd.currentScreen);
+      if (other) features = `popup,left=${other.availLeft},top=${other.availTop},width=${other.availWidth},height=${other.availHeight}`;
+      else if (auto) return;
+    }
+  } catch {
+    // Permission refused or API missing: open a normal window that staff can drag across.
+  }
+  const w = window.open("board.html", "skylimit-board", features);
+  boardOpened = !!w;
+  if (!w) el("op-stats").textContent = "The browser blocked the leaderboard window. Allow pop-ups for this page, then try again.";
+}
+
+function applyMotion() {
+  fx.calm = settings.calm;
+  document.body.classList.toggle("calm", settings.calm);
+}
+applyMotion();
+
+// ---------- main loop ----------
+function frame() {
+  const now = performance.now();
+  const dt = Math.min(100, now - lastFrame);
+  lastFrame = now;
+  health.frame(dt);
+  fx.update(dt);
+
+  sky.render(g, W, H, now);
+
+  if (mode === "title") {
+    drawGhosts(now);
+    if (settings.demo && now - lastInputAt > 20000 && now - modeAt > 20000) startRun(true);
+  } else if (mode === "play" && session) {
+    if (bot) {
+      for (const o of bot.step(session, now, dt)) feedback(o, bot.x, bot.y);
+    }
+    session.update(now);
+    music.intensity = session.progress();
+    g.save();
+    g.translate(fx.shakeX, fx.shakeY);
+    if (session.phase === "intro") drawIntro(session, now);
+    else if (session.phase === "play") {
+      session.stage.render(g, W, H, now);
+      trackEffects(now);
+      raceGhost(now, dt);
+    }
+    fx.render(g);
+    g.restore();
+    updateHud();
+    postLive(now);
+    if (bot) drawCrosshair(g, bot.x, bot.y);
+    else drawCrosshair(g, pointer.x, pointer.y);
+    if (session.phase === "finished") finishRun();
+    else if (!bot && now - lastInputAt > IDLE_ABORT_MS) abortRun();
+  } else if (mode === "result" || mode === "saved") {
+    fx.render(g);
+    if (mode === "result" && lastSummary) {
+      const k = Math.min(1, (now - modeAt) / COUNT_UP_MS);
+      const eased = 1 - Math.pow(1 - k, 3);
+      if (k < 1 || el("res-total").textContent !== String(lastSummary.total)) {
+        el("res-total").textContent = String(Math.round(lastSummary.total * eased));
+        drawResultRadar(eased);
+        if (k < 1 && now - lastCountTick > 45) { lastCountTick = now; if (!demoResult) sfx.count(); }
+      }
+      const limit = demoResult ? 6000 : RESULT_IDLE_MS;
+      if (now - lastInputAt > limit && now - modeAt > limit) {
+        if (demoResult) setMode("title");
+        else saveScore(""); // nobody typed initials: saved as "---"
+      }
+    } else if (mode === "saved") {
+      const left = Math.ceil((SAVED_RETURN_MS - (now - Math.max(modeAt, lastInputAt))) / 1000);
+      el("auto-return").textContent = `Next player in ${Math.max(0, left)} s`;
+      if (left <= 0) setMode("title");
+    }
+  }
+  requestAnimationFrame(frame);
+}
+
+setMode("title");
+requestAnimationFrame(frame);
+
+// Booth health: live in the operator menu, or always on screen with ?health=1.
+const showHealth = params.get("health") === "1";
+el("health-line").classList.toggle("hidden", !showHealth);
+setInterval(() => {
+  const line = healthLine(health.snapshot(performance.now()));
+  if (op.open) el("op-health").textContent = line;
+  if (showHealth) el("health-line").textContent = line;
+}, 1000);
+
+// Offline support: cache the game after the first load.
+setupOffline();
+
+// Expose a tiny handle for automated checks (soak test, video capture).
+// @ts-ignore
+window.__skylimit = {
+  board, startRun, fx,
+  get mode() { return mode; },
+  get session() { return session; },
+  /** Play one full run instantly with the simulated player and open the real result screen. */
+  simulateRun(skill = 0.7) {
+    const s = new Session({ now: 0, w: W, h: H, seed: settings.daily ? daySeed(dayOf(Date.now())) : undefined, daily: settings.daily });
+    const b = new Bot(mulberry32(Math.floor(Math.random() * 2 ** 31)), skill);
+    const rec = new GhostRecorder();
+    for (let t = 0; s.phase !== "finished" && t < 300000; t += 16) {
+      b.step(s, t, 16);
+      s.update(t);
+      if (s.phase === "play" && s.stage instanceof TrackStage) rec.sample(t - s.stage.start, b.x, b.y, W, H);
+    }
+    lastSummary = s.summary();
+    lastRecording = rec.track;
+    lastCourse = { seed: s.seed, daily: s.daily, hard: s.hard };
+    showResult(lastSummary, false);
+    return lastSummary.total;
+  },
+  qrUrl() { return qrCanvas.dataset.url; },
+  health() { return health.snapshot(performance.now()); },
+  get ghost() { return ghost; },
+  ghostStore,
+};

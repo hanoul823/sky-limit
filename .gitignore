@@ -1,0 +1,3 @@
+.inspect-out/
+node_modules/
+*.log

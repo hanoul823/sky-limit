@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SKY LIMIT — Reflex Lab</title>
+  <meta name="description" content="A 90-second reflex mini game for esports event booths: reaction, flick and tracking, with an offline second-screen leaderboard.">
+  <meta name="theme-color" content="#14213D">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <canvas id="game" aria-label="Game area"></canvas>
+
+  <div id="hud" class="hud hidden" aria-live="polite">
+    <div class="hud-left"><span id="hud-stage">REACTION</span><span id="hud-step" class="muted">1/3</span></div>
+    <div class="hud-bar"><div id="hud-fill"></div></div>
+    <div class="hud-right" id="hud-info"></div>
+  </div>
+
+  <section id="title" class="screen">
+    <div class="title-main">
+      <div class="logo"><span class="logo-sky">SKY</span> <span class="logo-limit">LIMIT</span></div>
+      <div class="sub">REFLEX LAB</div>
+      <ul class="pills">
+        <li>90 seconds</li><li>Mouse only</li><li>Reaction · Flick · Track</li>
+      </ul>
+      <p class="course-note">Same course for everyone today. Race the leader's ghost.</p>
+      <button id="start-btn" class="cta">Click to start</button>
+      <p class="muted small">Your score is ranked against everyone who played today.</p>
+    </div>
+    <aside class="title-board">
+      <h2>TODAY'S TOP 5</h2>
+      <ol id="title-top"></ol>
+    </aside>
+  </section>
+
+  <div id="hud-best" class="hud-best hidden"></div>
+  <div id="health-line" class="health hidden"></div>
+
+  <section id="result" class="screen hidden">
+    <div class="card">
+      <div class="card-grid">
+        <div class="col">
+          <div class="muted small">YOUR SKY RANK</div>
+          <div id="res-rank" class="rank">JETSTREAM</div>
+          <div id="res-total" class="total">0</div>
+          <div class="type-box">
+            <div class="muted small">PLAYER TYPE</div>
+            <div id="res-type" class="type">SHARPSHOOTER</div>
+            <div id="res-type-line" class="muted"></div>
+          </div>
+          <div id="res-coach" class="coach"><span class="coach-k">COACH</span><span id="res-coach-t"></span></div>
+          <div class="tiles">
+            <div class="tile"><div class="tile-v" id="res-react">–</div><div class="tile-k">Reaction</div><div class="tile-p" id="res-react-p"></div></div>
+            <div class="tile"><div class="tile-v" id="res-acc">–</div><div class="tile-k">Flick accuracy</div><div class="tile-p" id="res-acc-p"></div></div>
+            <div class="tile"><div class="tile-v" id="res-track">–</div><div class="tile-k">On target</div><div class="tile-p" id="res-track-p"></div></div>
+          </div>
+        </div>
+        <div class="col center">
+          <canvas id="res-radar" width="880" height="800" aria-label="Skill radar"></canvas>
+          <div class="legend"><span class="sw you"></span>You <span class="sw crowd"></span>Today's average</div>
+          <div id="res-beat" class="beat"></div>
+        </div>
+      </div>
+
+      <div id="initials-box">
+        <div class="muted small">ENTER YOUR INITIALS</div>
+        <div class="initials" id="initials"></div>
+        <div class="row">
+          <button id="save-btn" class="cta">Save score</button>
+          <button id="skip-btn" class="ghost">Skip</button>
+        </div>
+      </div>
+
+      <div id="saved-box" class="hidden">
+        <div id="record-banner" class="record hidden">NEW DAILY RECORD!</div>
+        <div id="saved-summary" class="saved-summary"></div>
+        <div class="card-grid">
+          <div class="col">
+            <div id="saved-place" class="place"></div>
+            <ol id="saved-top"></ol>
+          </div>
+          <div class="col center">
+            <canvas id="res-qr" width="344" height="344" aria-label="QR code for your skill card"></canvas>
+            <div class="small">Scan to take your skill card home</div>
+          </div>
+        </div>
+        <div class="row">
+          <button id="again-btn" class="cta">Play again</button>
+        </div>
+        <div class="muted small" id="auto-return"></div>
+      </div>
+    </div>
+  </section>
+
+  <dialog id="operator">
+    <h2>Booth operator</h2>
+    <p class="muted small">Open with Ctrl + Shift + O</p>
+    <div class="op-grid">
+      <button id="op-board">Open leaderboard window</button>
+      <button id="op-full">Toggle fullscreen</button>
+      <button id="op-sound">Sound: on</button>
+      <button id="op-music">Music: on</button>
+      <button id="op-diff">Difficulty: normal</button>
+      <button id="op-demo">Demo mode: off</button>
+      <button id="op-course">Course: same for everyone today</button>
+      <button id="op-motion">Motion: full</button>
+      <button id="op-csv">Export scores (CSV)</button>
+      <button id="op-clear" class="danger">Clear today's scores</button>
+      <button id="op-close" class="cta">Close</button>
+    </div>
+    <p class="muted small" id="op-stats"></p>
+    <p class="small" id="op-health"></p>
+  </dialog>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

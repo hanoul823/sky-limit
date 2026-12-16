@@ -1,0 +1,597 @@
+// @ts-check
+import { mulberry32 } from "../js/rng.js";
+import {
+  median, reactionScore, flickScore, trackScore, rankFor, percentBeaten,
+  STAGE_MAX, REACTION_BEST_MS, REACTION_WORST_MS,
+} from "../js/scoring.js";
+import { normalizeInitials, isBlocked, publicInitials } from "../js/initials.js";
+import { Leaderboard, MemoryKV, dayOf, MAX_ENTRIES, STORAGE_KEY } from "../js/leaderboard.js";
+import { ReactionStage } from "../js/stages/reaction.js";
+import { FlickStage } from "../js/stages/flick.js";
+import { TrackStage } from "../js/stages/track.js";
+import { Session, INTRO_MS } from "../js/session.js";
+
+/**
+ * @param {any} cond
+ * @param {string} msg
+ */
+function ok(cond, msg) {
+  if (!cond) throw new Error(msg);
+}
+/**
+ * @param {any} a
+ * @param {any} b
+ * @param {string} [msg]
+ */
+function eq(a, b, msg = "") {
+  if (a !== b) throw new Error(`${msg} expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`);
+}
+
+/** @type {[string, () => void | Promise<void>][]} */
+export const tests = [
+  ["rng is deterministic for a seed", () => {
+    const a = mulberry32(5), b = mulberry32(5);
+    for (let i = 0; i < 50; i++) eq(a(), b());
+  }],
+
+  ["median handles odd, even and empty", () => {
+    eq(median([3, 1, 2]), 2);
+    eq(median([4, 1, 2, 3]), 2.5);
+    ok(Number.isNaN(median([])), "empty median should be NaN");
+  }],
+
+  ["reaction score: best, worst and false-start penalty", () => {
+    eq(reactionScore({ times: [REACTION_BEST_MS], falseStarts: 0 }).score, STAGE_MAX);
+    eq(reactionScore({ times: [REACTION_WORST_MS], falseStarts: 0 }).score, 0);
+    const clean = reactionScore({ times: [250, 260, 270], falseStarts: 0 }).score;
+    const sloppy = reactionScore({ times: [250, 260, 270], falseStarts: 2 }).score;
+    ok(sloppy < clean, "false starts must lower the score");
+    eq(reactionScore({ times: [], falseStarts: 0 }).score, 0);
+  }],
+
+  ["flick score rewards hits and punishes ally hits", () => {
+    const perfect = flickScore({ hits: 20, misses: 0, allyHits: 0, spawned: 20 });
+    eq(perfect.score, STAGE_MAX);
+    const ally = flickScore({ hits: 20, misses: 0, allyHits: 2, spawned: 20 });
+    ok(ally.score < perfect.score, "ally hits must cost points");
+    const spam = flickScore({ hits: 10, misses: 40, allyHits: 0, spawned: 20 });
+    ok(spam.score < 500, "spam clicking should not pay");
+    eq(flickScore({ hits: 0, misses: 0, allyHits: 9, spawned: 5 }).score, 0, "never negative");
+  }],
+
+  ["track score is time-on-target share", () => {
+    eq(trackScore({ onMs: 500, totalMs: 1000 }).score, 500);
+    eq(trackScore({ onMs: 0, totalMs: 0 }).score, 0);
+    eq(trackScore({ onMs: 2000, totalMs: 1000 }).score, STAGE_MAX, "clamped");
+  }],
+
+  ["ranks cover the whole range", () => {
+    eq(rankFor(0).name, "CUMULUS");
+    eq(rankFor(3000).name, "ORBIT");
+    eq(rankFor(1999).name, "JETSTREAM");
+  }],
+
+  ["percent beaten ignores ties", () => {
+    eq(percentBeaten(100, [50, 100, 150, 200]), 25);
+    eq(percentBeaten(100, []), 100);
+  }],
+
+  ["initials are normalized and filtered", () => {
+    eq(normalizeInitials("ab"), "AB-");
+    eq(normalizeInitials("a!b@c#d"), "ABC");
+    ok(isBlocked("ass"), "blocked word");
+    eq(publicInitials("fuk"), "???");
+    eq(publicInitials("C9X"), "C9X");
+  }],
+
+  ["leaderboard sorts, ranks today and exports CSV", () => {
+    let t = new Date(2027, 0, 5, 12).getTime();
+    const lb = new Leaderboard(new MemoryKV(), () => t);
+    const base = { rank: "NIMBUS", reactionMs: 250, accuracy: 0.8, trackRatio: 0.5 };
+    const a = lb.add({ ...base, initials: "AAA", total: 1200 });
+    const b = lb.add({ ...base, initials: "BBB", total: 1800 });
+    t += 1000;
+    const c = lb.add({ ...base, initials: "CCC", total: 1800 }); // tie: earlier run wins
+    eq(lb.topToday(3).map((e) => e.initials).join(","), "BBB,CCC,AAA");
+    eq(lb.placeToday(c.id), 2);
+    eq(lb.placeToday(a.id), 3);
+    ok(lb.toCSV().split("\n").length === 4, "csv has header + 3 rows");
+    ok(b.day === dayOf(t), "day key");
+  }],
+
+  ["leaderboard keeps yesterday out of today, and clearToday only clears today", () => {
+    let t = new Date(2027, 0, 5, 23, 59).getTime();
+    const lb = new Leaderboard(new MemoryKV(), () => t);
+    const base = { rank: "NIMBUS", reactionMs: 250, accuracy: 0.8, trackRatio: 0.5 };
+    lb.add({ ...base, initials: "OLD", total: 2900 });
+    t += 2 * 60 * 1000; // past midnight
+    lb.add({ ...base, initials: "NEW", total: 100 });
+    eq(lb.topToday(5).length, 1);
+    eq(lb.topAll(5)[0].initials, "OLD");
+    lb.clearToday();
+    eq(lb.all().length, 1);
+  }],
+
+  ["leaderboard survives corrupted storage and caps its size", () => {
+    const kv = new MemoryKV();
+    kv.setItem(STORAGE_KEY, "{not json");
+    const lb = new Leaderboard(kv);
+    eq(lb.all().length, 0);
+    const big = Array.from({ length: MAX_ENTRIES + 10 }, (_, i) => ({ id: String(i), total: i, ts: i, day: "x" }));
+    lb.save(/** @type {any} */ (big));
+    eq(lb.all().length, MAX_ENTRIES);
+  }],
+
+  ["reaction stage: false start, then a clean click", () => {
+    let now = 0;
+    const st = new ReactionStage({ rng: mulberry32(1), now, trials: 1 });
+    eq(st.pointerDown(0, 0, 10), "miss");
+    eq(st.falseStarts, 1);
+    now = 800; st.update(now); // early message ends, new wait starts
+    now += 3000; st.update(now); // flash is on
+    eq(st.state, "go");
+    const goAt = st.stateAt;
+    eq(st.pointerDown(0, 0, goAt + 230), "hit");
+    now = goAt + 230 + 800; st.update(now);
+    ok(st.done, "stage should end after the only trial");
+    eq(st.result().times[0], 230);
+  }],
+
+  ["reaction stage: no click counts as a slow trial (line keeps moving)", () => {
+    let now = 0;
+    const st = new ReactionStage({ rng: mulberry32(2), now, trials: 1 });
+    for (let i = 0; i < 400 && !st.done; i++) { now += 16; st.update(now); }
+    ok(st.done, "should finish without input");
+    eq(st.result().times[0], 1000);
+  }],
+
+  ["flick stage: enemy hit, ally hit, empty click", () => {
+    const st = new FlickStage({ rng: mulberry32(3), now: 0, w: 1280, h: 800, durationMs: 60000 });
+    let now = 0;
+    let sawEnemy = false, sawAlly = false;
+    for (let i = 0; i < 4000 && !(sawEnemy && sawAlly); i++) {
+      now += 16; st.update(now);
+      const t = st.target;
+      if (!t) continue;
+      if (t.kind === "enemy" && !sawEnemy) { eq(st.pointerDown(t.x, t.y, now), "hit"); sawEnemy = true; }
+      else if (t.kind === "ally" && !sawAlly) { eq(st.pointerDown(t.x, t.y, now), "ally"); sawAlly = true; }
+    }
+    ok(sawEnemy && sawAlly, "both kinds should appear");
+    eq(st.pointerDown(-500, -500, now), "miss");
+    eq(st.hits, 1); eq(st.allyHits, 1); eq(st.misses, 1);
+  }],
+
+  ["flick stage: targets stay on screen and clear of the HUD", () => {
+    const w = 1024, h = 640;
+    const st = new FlickStage({ rng: mulberry32(4), now: 0, w, h, durationMs: 30000 });
+    for (let now = 0; now < 30000; now += 16) {
+      st.update(now);
+      const t = st.target;
+      if (t) ok(t.x - t.r >= 0 && t.x + t.r <= w && t.y - t.r >= 100 && t.y + t.r <= h, `target out of bounds ${JSON.stringify(t)}`);
+    }
+  }],
+
+  ["track stage: perfect follower scores near max, idle mouse scores low", () => {
+    const run = (/** @type {boolean} */ follow) => {
+      const st = new TrackStage({ rng: mulberry32(5), now: 0, w: 1280, h: 800, durationMs: 10000 });
+      for (let now = 0; !st.done; now += 16) {
+        if (follow) { const p = st.pos(now); st.pointerMove(p.x, p.y); }
+        st.update(now);
+      }
+      return st.result().score;
+    };
+    ok(run(true) > 950, "follower should score > 950");
+    ok(run(false) < 100, "idle mouse should score < 100");
+  }],
+
+  ["track stage: glider never leaves the screen", () => {
+    const w = 1024, h = 640;
+    const st = new TrackStage({ rng: mulberry32(6), now: 0, w, h, durationMs: 25000 });
+    for (let now = 0; now < 25000; now += 50) {
+      const p = st.pos(now);
+      ok(p.x > 0 && p.x < w && p.y > 80 && p.y < h, `glider out of bounds at ${now}: ${p.x},${p.y}`);
+    }
+  }],
+
+  ["session runs all three stages in order and sums the score", () => {
+    const s = new Session({ now: 0, w: 1280, h: 800, seed: 11, trials: 2, durations: { flick: 3000, track: 3000 } });
+    let now = 0;
+    /** @type {string[]} */
+    const seen = [];
+    while (s.phase !== "finished" && now < 120000) {
+      now += 16;
+      s.update(now);
+      if (s.phase === "play") {
+        const name = /** @type {any} */ (s.stage).constructor.title;
+        if (seen[seen.length - 1] !== name) seen.push(name);
+        if (s.stage instanceof ReactionStage && s.stage.state === "go") s.pointerDown(0, 0, now);
+      }
+    }
+    eq(seen.join(","), "REACTION,FLICK,TRACK");
+    const sum = s.summary();
+    eq(sum.total, sum.reaction.score + sum.flick.score + sum.track.score);
+    ok(now >= INTRO_MS * 3, "intros were shown");
+  }],
+];
+
+// ---------- polish features (A/B/C) ----------
+import { gfMul, rsDivisor, rsRemainder, formatBits, versionBits, encodeQR, decodeQR, dataCodewords, alignmentPositions } from "../js/qr.js";
+import { playerType, statTopPct, crowdAverage, paceRank, cardUrl, parseCard, PLAYER_TYPES, placeAmong, placeText } from "../js/profile.js";
+import { applyMovement } from "../js/input.js";
+import { Fx, MAX_PARTICLES } from "../js/fx.js";
+import { reactionLabel } from "../js/stages/reaction.js";
+
+tests.push(
+  ["qr: Reed-Solomon matches the published HELLO WORLD 1-Q example", () => {
+    // Data and EC codewords from the widely used thonky.com QR tutorial (version 1, level Q).
+    const data = [32, 91, 11, 120, 209, 114, 220, 77, 67, 64, 236, 17, 236];
+    const ec = rsRemainder(data, rsDivisor(13));
+    eq(ec.join(","), "168,72,22,82,217,54,156,0,46,15,180,122,16");
+  }],
+
+  ["qr: GF(256) multiply basics", () => {
+    eq(gfMul(0, 77), 0);
+    eq(gfMul(1, 77), 77);
+    eq(gfMul(2, 0x80), 0x1d); // overflow reduces by 0x11D
+  }],
+
+  ["qr: format and version words match the standard tables", () => {
+    eq(formatBits("L", 0).toString(2).padStart(15, "0"), "111011111000100");
+    eq(formatBits("M", 0).toString(2).padStart(15, "0"), "101010000010010");
+    eq(formatBits("M", 5).toString(2).padStart(15, "0"), "100000011001110");
+    eq(versionBits(7).toString(2).padStart(18, "0"), "000111110010010100");
+  }],
+
+  ["qr: capacity and alignment tables", () => {
+    eq(dataCodewords(1, "L"), 19);
+    eq(dataCodewords(1, "M"), 16);
+    eq(dataCodewords(5, "M"), 86);
+    eq(dataCodewords(7, "M"), 124);
+    eq(alignmentPositions(7).join(","), "6,22,38");
+  }],
+
+  ["qr: encode → decode round trip, every mask, L and M, versions 1-10", () => {
+    const seen = new Set();
+    for (const ecc of /** @type {("L"|"M")[]} */ (["L", "M"])) {
+      for (const len of [5, 20, 40, 70, 95, 120, 150, 200]) {
+        const text = Array.from({ length: len }, (_, i) => "SKY-limit/0123456789#?=&"[i % 24]).join("");
+        let qr;
+        try { qr = encodeQR(text, ecc); } catch { continue; } // longer than version 10 holds
+        seen.add(qr.version);
+        for (let mask = 0; mask < 8; mask++) {
+          const one = encodeQR(text, ecc, mask);
+          const back = decodeQR(one.modules);
+          eq(back.text, text, `v${one.version}-${ecc} mask ${mask}`);
+          eq(back.mask, mask);
+        }
+      }
+    }
+    ok(seen.has(1) && seen.has(7) && seen.has(10), `versions seen: ${[...seen]}`);
+  }],
+
+  ["qr: finder patterns and timing line are in place", () => {
+    const { modules, size } = encodeQR("SKY LIMIT", "M");
+    const finder = "1111111,1000001,1011101,1011101,1011101,1000001,1111111";
+    const read = (/** @type {number} */ x0, /** @type {number} */ y0) => Array.from({ length: 7 }, (_, y) => Array.from({ length: 7 }, (_, x) => (modules[y0 + y][x0 + x] ? 1 : 0)).join("")).join(",");
+    eq(read(0, 0), finder); eq(read(size - 7, 0), finder); eq(read(0, size - 7), finder);
+    for (let i = 8; i < size - 8; i++) eq(modules[6][i], i % 2 === 0, `timing at ${i}`);
+    eq(modules[size - 8][8], true, "dark module");
+  }],
+
+  ["qr: a real card link fits and decodes", () => {
+    const url = cardUrl("https://sky-limit.pages.dev/card.html", { initials: "C9X", total: 2676, scores: [812, 904, 960], place: 12, of: 340, statPct: [30, 15, 1], day: "2027-01-05" });
+    const qr = encodeQR(url, "M");
+    ok(qr.version <= 7, `card QR should stay small, got v${qr.version}`);
+    eq(decodeQR(qr.modules).text, url);
+  }],
+
+  ["profile: player types", () => {
+    eq(playerType([900, 500, 500]).name, PLAYER_TYPES.LIGHTNING.name);
+    eq(playerType([500, 900, 500]).name, PLAYER_TYPES.SHARPSHOOTER.name);
+    eq(playerType([500, 500, 900]).name, PLAYER_TYPES.SKYHAWK.name);
+    eq(playerType([700, 750, 720]).name, PLAYER_TYPES.ALLROUNDER.name);
+  }],
+
+  ["profile: per-stat percentiles and crowd average", () => {
+    const today = [{ scores: [100, 100, 100] }, { scores: [500, 500, 500] }, { scores: [900, 900, 900] }, {}];
+    // 3 runs with scores + you = 4 places
+    eq(statTopPct([600, 50, 950], today).join(","), "50,100,25");
+    eq(statTopPct([900, 900, 900], today).join(","), "25,25,25", "tie with the best counts as first");
+    eq(/** @type {number[]} */ (crowdAverage(today)).join(","), "500,500,500");
+    eq(crowdAverage([]), null);
+    eq(statTopPct([1, 2, 3], []).join(","), "100,100,100");
+  }],
+
+  ["profile: pace rank", () => {
+    eq(paceRank([], [1000]), null);
+    const p = /** @type {{ projected: number, rank: number }} */ (paceRank([800], [3000, 2500, 2000, 1000]));
+    eq(p.projected, 2400);
+    eq(p.rank, 3);
+  }],
+
+  ["profile: card link round trip and rejects junk", () => {
+    const d = { initials: "ZEN", total: 2657, scores: [812, 904, 941], place: 3, of: 41, statPct: [70, 85, 99], day: "2027-01-05" };
+    const url = cardUrl("https://x.test/card.html", d);
+    ok(!url.split("#")[0].includes("ZEN"), "data must stay after # (not sent to the server)");
+    const back = parseCard(url.split("#")[1]);
+    ok(back !== null, "parse");
+    eq(JSON.stringify(back), JSON.stringify({ initials: "ZEN", total: 2657, scores: [812, 904, 941], statPct: [70, 85, 99], place: 3, of: 41, tip: null, day: "2027-01-05" }));
+    eq(parseCard("#i=AAA&t=99999&s=1-2-3&q=1-2-3&r=1&n=1&d=20270105"), null);
+    eq(parseCard("#i=AAA&t=10&s=1-2-3&q=1-2-3&r=5&n=4&d=20270105"), null, "place cannot exceed player count");
+    eq(parseCard("#i=AAA&t=10&s=1-2-3&q=0-2-3&r=1&n=1&d=20270105"), null);
+    eq(parseCard("#i=a%3Cb%3Ec&t=10&s=1-2-3&q=1-2-3&r=1&n=2&d=20270105")?.initials, "ABC", "markup characters are dropped");
+    eq(parseCard(""), null);
+  }],
+
+  ["fx: particle pool never grows", () => {
+    const fx = new Fx();
+    for (let i = 0; i < 200; i++) { fx.burst(10, 10, "#fff", 20); fx.confetti(800, 30, ["#fff"]); fx.text(0, 0, "x", "#fff"); }
+    eq(fx.p.length, MAX_PARTICLES);
+    ok(fx.liveCount() <= MAX_PARTICLES, "live count within pool");
+    for (let i = 0; i < 400; i++) fx.update(16);
+    eq(fx.liveCount(), 0, "all particles expire");
+  }],
+
+  ["flick: streak counts consecutive hits and resets on a miss", () => {
+    const st = new FlickStage({ rng: mulberry32(9), now: 0, w: 1280, h: 800, durationMs: 60000 });
+    let now = 0, hits = 0;
+    while (hits < 4 && now < 60000) {
+      now += 16; st.update(now);
+      const t = st.target;
+      if (t && t.kind === "enemy") { st.pointerDown(t.x, t.y, now); hits++; }
+    }
+    eq(st.streak, 4);
+    st.pointerDown(-999, -999, now);
+    eq(st.streak, 0);
+    eq(st.bestStreak, 4);
+  }],
+
+  ["reaction labels", () => {
+    eq(reactionLabel(180), "LIGHTNING!");
+    eq(reactionLabel(240), "FAST");
+    eq(reactionLabel(300), "GOOD");
+    eq(reactionLabel(1000), "TOO SLOW");
+  }],
+
+  ["leaderboard stores stage scores and exports them", () => {
+    const lb = new Leaderboard(new MemoryKV());
+    lb.add({ initials: "AAA", total: 1500, rank: "JETSTREAM", scores: [400, 500, 600], reactionMs: 300, accuracy: 0.8, trackRatio: 0.6 });
+    eq(/** @type {number[]} */ (lb.all()[0].scores).join(","), "400,500,600");
+    ok(lb.toCSV().split("\n")[1].endsWith(",400,500,600"), "csv has stage scores");
+  }],
+
+  ["place wording never says 'beat 0%' or 'beat 100%' alone", () => {
+    eq(JSON.stringify(placeAmong(2000, [])), JSON.stringify({ place: 1, of: 1 }));
+    eq(JSON.stringify(placeAmong(1500, [2000, 1800, 1500, 900])), JSON.stringify({ place: 3, of: 5 }), "ties share the better place");
+    eq(placeText(1, 1, "today"), "First player today");
+    eq(placeText(4, 4, "today"), "#4 of 4 players today");
+  }],
+
+  ["pointer lock movement stays inside the game screen", () => {
+    let p = { x: 100, y: 100 };
+    p = applyMovement(p, 50, -20, 800, 600);
+    eq(`${p.x},${p.y}`, "150,80");
+    p = applyMovement(p, 5000, 5000, 800, 600);
+    eq(`${p.x},${p.y}`, "799,599", "a big flick toward the second monitor stops at the edge");
+    p = applyMovement(p, -9999, NaN, 800, 600);
+    eq(`${p.x},${p.y}`, "0,599");
+  }],
+
+  ["reaction time is measured from the frame that shows the flash", () => {
+    const st = new ReactionStage({ rng: mulberry32(3), now: 0, trials: 1 });
+    const goAt = st.goAt;
+    st.update(goAt + 30); // the first frame after the scheduled moment
+    eq(st.state, "go");
+    eq(st.stateAt, goAt + 30);
+    st.pointerDown(0, 0, goAt + 30 + 250);
+    eq(st.result().times[0], 250);
+  }],
+
+);
+
+// ---------- today's course, ghost race, coaching, booth health, color vision ----------
+import { daySeed, stageSeed } from "../js/course.js";
+import { GhostRecorder, GhostStore, ghostPos, ghostHitsBy } from "../js/ghost.js";
+import { coachTip, tipText, parseTip, TIPS } from "../js/coach.js";
+import { Health, healthLine } from "../js/health.js";
+import { COLORS } from "../js/draw.js";
+import { Bot } from "../js/bot.js";
+
+/** Machado et al. (2009) full-severity color vision deficiency matrices, linear RGB. */
+const CVD = {
+  protanopia: [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]],
+  deuteranopia: [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.01182, 0.04294, 0.968881]],
+  tritanopia: [[1.255528, -0.076749, -0.178779], [-0.078411, 0.930809, 0.147602], [0.004733, 0.691367, 0.3039]],
+};
+const toLinear = (/** @type {string} */ hex) => [1, 3, 5].map((i) => {
+  const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+});
+const simulate = (/** @type {number[]} */ l, /** @type {number[][]} */ m) =>
+  m.map((row) => Math.min(1, Math.max(0, row[0] * l[0] + row[1] * l[1] + row[2] * l[2])));
+const luminance = (/** @type {number[]} */ l) => 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2];
+const contrast = (/** @type {number[]} */ a, /** @type {number[]} */ b) => {
+  const x = luminance(a) + 0.05, y = luminance(b) + 0.05;
+  return Math.max(x, y) / Math.min(x, y);
+};
+const lab = (/** @type {number[]} */ l) => {
+  const X = (0.4124 * l[0] + 0.3576 * l[1] + 0.1805 * l[2]) / 0.95047;
+  const Y = 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2];
+  const Z = (0.0193 * l[0] + 0.1192 * l[1] + 0.9505 * l[2]) / 1.08883;
+  const f = (/** @type {number} */ t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  return [116 * f(Y) - 16, 500 * (f(X) - f(Y)), 200 * (f(Y) - f(Z))];
+};
+const deltaE = (/** @type {number[]} */ a, /** @type {number[]} */ b) => {
+  const p = lab(a), q = lab(b);
+  return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+};
+
+/** A full run played by the simulated player, optionally recording the track path. */
+function botRun(/** @type {number} */ seed, /** @type {number} */ botSeed, /** @type {number} */ skill) {
+  const s = new Session({ now: 0, w: 1280, h: 800, seed, daily: true });
+  const b = new Bot(mulberry32(botSeed), skill);
+  const rec = new GhostRecorder();
+  for (let t = 0; s.phase !== "finished" && t < 300000; t += 16) {
+    b.step(s, t, 16);
+    s.update(t);
+    if (s.phase === "play" && s.stage instanceof TrackStage) rec.sample(t - s.stage.start, b.x, b.y, 1280, 800);
+  }
+  return { sum: s.summary(), track: rec.track };
+}
+
+tests.push(
+  ["course: same day, same seed; stages seeded apart", () => {
+    eq(daySeed("2027-01-05"), daySeed("2027-01-05"));
+    ok(daySeed("2027-01-05") !== daySeed("2027-01-06"), "next day is a new course");
+    ok(stageSeed(5, 0) !== stageSeed(5, 1), "each stage has its own seed");
+  }],
+
+  ["course: two different players see the same flick targets and glider path", () => {
+    const seed = daySeed("2027-01-05");
+    /** @param {boolean} clicky */
+    const targets = (clicky) => {
+      const s = new Session({ now: 0, w: 1280, h: 800, seed, daily: true, trials: 1, durations: { flick: 20000, track: 2000 } });
+      const seen = [];
+      let t = 0, early = 0;
+      for (; s.phase !== "finished" && t < 120000 && seen.length < 8; t += 16) {
+        s.update(t);
+        const st = s.stage;
+        if (st instanceof ReactionStage && st.state === "go") s.pointerDown(0, 0, t + 200);
+        if (st instanceof ReactionStage && st.state === "wait" && clicky && early < 2 && t - st.stateAt > 300) { early++; s.pointerDown(0, 0, t); } // two false starts
+        if (st instanceof FlickStage && st.target && seen.at(-1) !== st.target) {
+          seen.push(st.target);
+          if (clicky) s.pointerDown(st.target.x, st.target.y, t); // one player hits everything
+        }
+      }
+      return seen.map((x) => `${x.kind}:${Math.round(x.x)},${Math.round(x.y)}`).join(" ");
+    };
+    eq(targets(true), targets(false), "the nth target is the same whatever the player did before");
+    const a = new TrackStage({ rng: mulberry32(stageSeed(seed, 2)), now: 0, w: 1280, h: 800 });
+    const b = new TrackStage({ rng: mulberry32(stageSeed(seed, 2)), now: 5000, w: 1280, h: 800 });
+    eq(JSON.stringify(a.pos(3000)), JSON.stringify(b.pos(8000)), "glider path depends only on stage time");
+  }],
+
+  ["ghost: recorder samples at a fixed rate and playback interpolates", () => {
+    const r = new GhostRecorder();
+    for (let t = 0; t <= 1000; t += 1) r.sample(t, t, 400, 1000, 800);
+    const n = r.track.length / 3;
+    ok(n >= 29 && n <= 32, `about 30 samples per second, got ${n}`);
+    const p = ghostPos(r.track, 500, 1000, 800);
+    ok(p !== null && Math.abs(p.x - 500) <= 2 && Math.abs(p.y - 400) <= 1, `midpoint ${JSON.stringify(p)}`);
+    eq(ghostPos(r.track, 5000, 1000, 800), null, "no ghost after its path ends");
+    eq(ghostHitsBy([100, 900, 1500], 1000), 2);
+    eq(ghostHitsBy([], 1000), 0);
+  }],
+
+  ["ghost: store keeps one ghost per day, course and difficulty", () => {
+    const kv = new MemoryKV();
+    const store = new GhostStore(kv);
+    const g = { day: "2027-01-05", seed: 7, hard: false, id: "x", initials: "ACE", total: 2400, reaction: [200], flickHits: [500], track: [0, 1, 2] };
+    store.save(g);
+    eq(store.load("2027-01-05", 7, false)?.initials, "ACE");
+    eq(store.load("2027-01-06", 7, false), null, "yesterday's ghost is not raced today");
+    eq(store.load("2027-01-05", 7, true), null, "hard mode has its own ghost");
+    kv.setItem("skylimit.ghost.v1", "{broken");
+    eq(store.load("2027-01-05", 7, false), null, "corrupted storage is ignored");
+    store.clear();
+    eq(store.load("2027-01-05", 7, false), null);
+  }],
+
+  ["ghost: a leader's recorded track run scores the same when replayed on the same course", () => {
+    const seed = daySeed("2027-01-05");
+    const { sum, track } = botRun(seed, 99, 0.9);
+    const st = new TrackStage({ rng: mulberry32(stageSeed(seed, 2)), now: 0, w: 1280, h: 800 });
+    let on = 0, total = 0;
+    for (let t = 0; t < st.duration; t += 16) {
+      const p = ghostPos(track, t, 1280, 800);
+      if (!p || t <= st.grace) continue;
+      total += 16;
+      const gl = st.pos(t);
+      if (Math.hypot(p.x - gl.x, p.y - gl.y) <= st.radius() * 1.1) on += 16;
+    }
+    const replay = on / total;
+    ok(Math.abs(replay - sum.trackRatio) < 0.08, `replayed ${replay.toFixed(2)} vs played ${sum.trackRatio.toFixed(2)}`);
+  }],
+
+  ["stages record what coaching needs", () => {
+    const f = new FlickStage({ rng: mulberry32(4), now: 0, w: 1280, h: 800, durationMs: 60000 });
+    let t = 0;
+    while (!f.target) { t += 16; f.update(t); }
+    const tg = /** @type {any} */ (f.target);
+    f.pointerDown(tg.x + tg.r * 2, tg.y, t); // miss to the right
+    eq(f.missOffsets.length, 1);
+    ok(f.missOffsets[0][0] > 1.9 && Math.abs(f.missOffsets[0][1]) < 0.01, "miss offset is two radii to the right");
+    f.pointerDown(tg.x, tg.y, t + 50);
+    if (tg.kind === "enemy") eq(f.hitAt[0], Math.round(t + 50));
+    const tr = new TrackStage({ rng: mulberry32(4), now: 0, w: 1280, h: 800 });
+    for (let k = 0; k < 400; k++) {
+      const now = k * 16;
+      const a = tr.pos(now), b = tr.pos(now + 16);
+      const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      tr.pointerMove(a.x - ((b.x - a.x) / len) * tr.radius() * 2, a.y - ((b.y - a.y) / len) * tr.radius() * 2); // two radii behind
+      tr.update(now);
+    }
+    ok(tr.behindMs > tr.totalMs * 0.8, `behind ${tr.behindMs} of ${tr.totalMs}`);
+    eq(tr.aheadMs, 0);
+  }],
+
+  ["coach: picks a specific tip for the weakest stage", () => {
+    const base = { reaction: { falseStarts: 0, times: [220, 230, 240], medianMs: 230 }, flick: { allyHits: 0, missOffsets: [], spawned: 30, hits: 28 },
+      track: { totalMs: 20000, behindMs: 0, aheadMs: 0 } };
+    eq(coachTip({ ...base, scores: [900, 900, 900] }).code, "clean");
+    eq(coachTip({ ...base, scores: [400, 900, 900], reaction: { falseStarts: 3, times: [250], medianMs: 250 } }).code, "early");
+    eq(coachTip({ ...base, scores: [900, 400, 900], flick: { ...base.flick, allyHits: 2 } }).code, "ally");
+    eq(coachTip({ ...base, scores: [900, 400, 900], flick: { ...base.flick, missOffsets: [[1, 0.1], [0.8, 0], [1.2, -0.2]] } }).code, "right");
+    eq(coachTip({ ...base, scores: [900, 400, 900], flick: { ...base.flick, missOffsets: [[0, -1], [0.1, -0.9], [0, -1.3]] } }).code, "high");
+    eq(coachTip({ ...base, scores: [900, 900, 300], track: { totalMs: 20000, behindMs: 8000, aheadMs: 1000 } }).code, "trail");
+    eq(coachTip({ ...base, scores: [900, 900, 300], track: { totalMs: 20000, behindMs: 1000, aheadMs: 5000 } }).code, "over");
+    // weakest stage has nothing specific to say: fall through to the next one
+    eq(coachTip({ ...base, scores: [900, 900, 300], reaction: { falseStarts: 0, times: [230, 240, 520], medianMs: 240 } }).code, "uneven");
+  }],
+
+  ["coach: every tip has wording, and links carry it safely", () => {
+    for (const code of Object.keys(TIPS)) ok(tipText({ code, n: 3 }).length > 20, code);
+    eq(tipText(null), "");
+    eq(JSON.stringify(parseTip("trail-34")), JSON.stringify({ code: "trail", n: 34 }));
+    eq(parseTip("constructor-1"), null, "only known codes");
+    eq(parseTip("trail-<b>"), null);
+    const url = cardUrl("https://x/card.html", { initials: "ACE", total: 2000, scores: [600, 700, 700], place: 2, of: 9, statPct: [20, 30, 40], day: "2027-01-05", tip: { code: "left", n: 4 } });
+    eq(parseCard(url.split("#")[1])?.tip?.code, "left");
+    eq(parseCard("#i=AAA&t=10&s=1-2-3&q=1-2-3&r=1&n=1&d=20270105")?.tip, null, "old links without a tip still work");
+  }],
+
+  ["booth health: frame rate, slow frames, uptime", () => {
+    const h = new Health(0);
+    for (let i = 0; i < 600; i++) h.frame(16.7);
+    h.frame(120);
+    h.runs = 12;
+    const s = h.snapshot(3 * 3600000 + 5 * 60000);
+    ok(s.fps >= 55 && s.fps <= 61, `fps ${s.fps}`);
+    eq(s.worstMs, 120);
+    eq(s.slowFrames, 1);
+    eq(s.uptimeMin, 185);
+    ok(healthLine(s).includes("up 3 h 5 min") && healthLine(s).includes("12 runs"), healthLine(s));
+  }],
+
+  ["color vision: targets stay distinct for protanopia, deuteranopia and tritanopia", () => {
+    for (const [name, m] of Object.entries(CVD)) {
+      const enemy = simulate(toLinear(COLORS.coral), m);
+      const ally = simulate(toLinear(COLORS.sky), m);
+      const bg = simulate(toLinear(COLORS.ink), m);
+      ok(deltaE(enemy, ally) >= 40, `${name}: enemy vs ally ΔE ${deltaE(enemy, ally).toFixed(1)}`);
+      ok(contrast(enemy, bg) >= 3, `${name}: reaction flash / enemy vs background ${contrast(enemy, bg).toFixed(2)}:1`);
+      ok(contrast(ally, bg) >= 3, `${name}: ally vs background ${contrast(ally, bg).toFixed(2)}:1`);
+    }
+  }],
+
+  ["reduced motion: no shake, fewer particles", () => {
+    const fx = new Fx();
+    fx.calm = true;
+    fx.shake(12);
+    eq(fx.shakeAmp, 0);
+    fx.burst(0, 0, "#fff", 30);
+    fx.confetti(800, 100, ["#fff"]);
+    eq(fx.liveCount(), 10 + 20);
+  }],
+);
+

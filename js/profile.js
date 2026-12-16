@@ -1,0 +1,131 @@
+// @ts-check
+import { parseTip } from "./coach.js";
+/**
+ * Skill profile: what kind of player you are and how you compare with today's crowd.
+ * Names are original on purpose (no game-specific role names).
+ */
+
+export const PLAYER_TYPES = {
+  LIGHTNING: { name: "LIGHTNING", line: "You react before most people see it." },
+  SHARPSHOOTER: { name: "SHARPSHOOTER", line: "Snap, click, gone. Your flicks land." },
+  SKYHAWK: { name: "SKYHAWK", line: "Once you lock on, you stay on." },
+  ALLROUNDER: { name: "ALL-ROUNDER", line: "No weak spot. Every skill pulls its weight." },
+};
+
+/** Stats closer together than this count as balanced. */
+export const BALANCE_SPREAD = 90;
+
+/**
+ * @param {number[]} scores reaction, flick and track scores, each 0..1000
+ */
+export function playerType(scores) {
+  const max = Math.max(...scores);
+  const min = Math.min(...scores);
+  if (max - min < BALANCE_SPREAD) return PLAYER_TYPES.ALLROUNDER;
+  const i = scores.indexOf(max);
+  return [PLAYER_TYPES.LIGHTNING, PLAYER_TYPES.SHARPSHOOTER, PLAYER_TYPES.SKYHAWK][i];
+}
+
+/**
+ * "Top X%" for each stat among today's runs plus yours (1..100, lower is better).
+ * Ties share the better place, so matching the best run counts as first.
+ * Runs saved before stage scores were stored are skipped.
+ * @param {number[]} scores
+ * @param {{ scores?: number[] }[]} today
+ */
+export function statTopPct(scores, today) {
+  const withScores = today.filter((e) => Array.isArray(e.scores) && e.scores.length === 3);
+  return scores.map((s, i) => {
+    const higher = withScores.filter((e) => /** @type {number[]} */ (e.scores)[i] > s).length;
+    return Math.max(1, Math.round(((higher + 1) / (withScores.length + 1)) * 100));
+  });
+}
+
+/**
+ * Average stage scores of today's crowd, or null if nobody has played yet.
+ * @param {{ scores?: number[] }[]} today
+ */
+export function crowdAverage(today) {
+  const withScores = today.filter((e) => Array.isArray(e.scores) && e.scores.length === 3);
+  if (withScores.length === 0) return null;
+  return [0, 1, 2].map((i) => Math.round(withScores.reduce((a, e) => a + /** @type {number[]} */ (e.scores)[i], 0) / withScores.length));
+}
+
+/**
+ * Where you would finish today if you keep this pace.
+ * @param {number[]} doneScores stage scores so far
+ * @param {number[]} todayTotals
+ * @param {number} stages
+ */
+export function paceRank(doneScores, todayTotals, stages = 3) {
+  if (doneScores.length === 0) return null;
+  const projected = Math.round((doneScores.reduce((a, b) => a + b, 0) / doneScores.length) * stages);
+  const rank = 1 + todayTotals.filter((t) => t > projected).length;
+  return { projected, rank };
+}
+
+/**
+ * Your place among today's runs (ties share the better place).
+ * @param {number} total
+ * @param {number[]} others today's totals before this run
+ * @returns {{ place: number, of: number }}
+ */
+export function placeAmong(total, others) {
+  return { place: 1 + others.filter((t) => t > total).length, of: others.length + 1 };
+}
+
+/**
+ * The take-home card link. Data goes after "#", so it never reaches any server log.
+ * @param {string} base public URL of card.html
+ * @param {{ initials: string, total: number, scores: number[], place: number, of: number, statPct: number[], day: string,
+ *   tip?: { code: string, n: number } | null }} d
+ */
+export function cardUrl(base, d) {
+  const p = new URLSearchParams({
+    i: d.initials,
+    t: String(d.total),
+    s: d.scores.join("-"),
+    r: String(d.place),
+    n: String(d.of),
+    q: d.statPct.join("-"),
+    d: d.day.replaceAll("-", ""),
+  });
+  if (d.tip) p.set("c", `${d.tip.code}-${d.tip.n}`);
+  return `${base}#${p.toString()}`;
+}
+
+/**
+ * Read a card link back. Returns null if anything is missing or out of range.
+ * @param {string} hash location.hash, with or without "#"
+ */
+export function parseCard(hash) {
+  const p = new URLSearchParams(hash.replace(/^#/, ""));
+  const nums = (/** @type {string | null} */ v) => (v || "").split("-").map(Number);
+  const scores = nums(p.get("s"));
+  const statPct = nums(p.get("q"));
+  const total = Number(p.get("t"));
+  const place = Number(p.get("r"));
+  const of = Number(p.get("n"));
+  const initials = (p.get("i") || "").toUpperCase().replace(/[^A-Z0-9?-]/g, "").slice(0, 3);
+  const dayRaw = p.get("d") || "";
+  const okScore = (/** @type {number} */ n) => Number.isFinite(n) && n >= 0 && n <= 1000;
+  if (scores.length !== 3 || !scores.every(okScore)) return null;
+  if (statPct.length !== 3 || !statPct.every((n) => Number.isFinite(n) && n >= 1 && n <= 100)) return null;
+  if (!Number.isFinite(total) || total < 0 || total > 3000) return null;
+  if (!Number.isInteger(place) || !Number.isInteger(of) || place < 1 || of < place || of > 100000) return null;
+  if (!/^\d{8}$/.test(dayRaw)) return null;
+  return {
+    initials: initials || "---", total, scores, statPct, place, of, tip: parseTip(p.get("c")),
+    day: `${dayRaw.slice(0, 4)}-${dayRaw.slice(4, 6)}-${dayRaw.slice(6, 8)}`,
+  };
+}
+
+/**
+ * Human wording for a place.
+ * @param {number} place
+ * @param {number} of
+ * @param {string} when e.g. "today" or "that day"
+ */
+export function placeText(place, of, when) {
+  return of <= 1 ? `First player ${when}` : `#${place} of ${of} players ${when}`;
+}
