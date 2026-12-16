@@ -9,18 +9,18 @@ import { Music } from "./music.js";
 import { Fx } from "./fx.js";
 import { Bot } from "./bot.js";
 import { mulberry32, range } from "./rng.js";
-import { COLORS, drawCenteredText, drawCrosshair, drawEnemy, drawAlly, drawRadar, drawGhostCrosshair } from "./draw.js";
+import { COLORS, GOLD, drawCenteredText, drawCrosshair, drawEnemy, drawAlly, drawRadar, drawGhostCrosshair } from "./draw.js";
 import { playerType, statTopPct, crowdAverage, paceRank, cardUrl, placeAmong, placeText } from "./profile.js";
 import { applyMovement, pointerLock } from "./input.js";
 import { setupOffline } from "./offline.js";
 import { daySeed } from "./course.js";
-import { GhostRecorder, GhostStore, ghostPos, ghostHitsBy } from "./ghost.js";
+import { GhostRecorder, GhostStore, ghostPos, ghostHitsBy, PRO_GHOST_KEY } from "./ghost.js";
+import { loadEvent, saveEvent, proStats, teamStats, cleanTeamName } from "./event.js";
 import { coachTip, tipText } from "./coach.js";
 import { Health, healthLine } from "./health.js";
 import { cardBase } from "./config.js";
 import { encodeQR, drawQR } from "./qr.js";
-import { ReactionStage } from "./stages/reaction.js";
-import { median } from "./scoring.js";
+import { LastHitStage } from "./stages/lasthit.js";
 import { FlickStage } from "./stages/flick.js";
 import { TrackStage } from "./stages/track.js";
 
@@ -58,6 +58,16 @@ const settings = {
   calm: params.get("motion") === "low" || matchMedia("(prefers-reduced-motion: reduce)").matches,
 };
 const ghostStore = new GhostStore(localStorage);
+const proStore = new GhostStore(localStorage, PRO_GHOST_KEY);
+/** Beat the Pro and team battle settings (operator menu). */
+let eventCfg = loadEvent(localStorage);
+/** This run is the guest pro's: fans race it afterward. */
+let proRun = false;
+/** The ghost being raced is the guest pro's, not today's leader. */
+let racingPro = false;
+/** Side picked on the result screen in a team battle, or null. */
+/** @type {number | null} */
+let teamChoice = null;
 const health = new Health(performance.now());
 /** @type {import("./ghost.js").Ghost | null} */
 let ghost = null;
@@ -162,6 +172,17 @@ function fillBoard(ol, list, meId) {
 
 function renderTitleBoard() {
   fillBoard(el("title-top"), board.topToday(5));
+  const today = board.today();
+  const parts = [];
+  const ps = proStats(today);
+  if (ps) parts.push(`BEAT THE PRO: ${ps.pro.initials} · ${ps.pro.total} · beaten by ${ps.beaten} of ${ps.fans} fans`);
+  el("course-note").textContent = `Same course for everyone today. Race the ${ps ? "pro's" : "leader's"} ghost.`;
+  if (eventCfg.teamsOn) {
+    const ts = teamStats(today);
+    parts.push(`TEAM BATTLE: ${eventCfg.teams[0]} ${ts[0].avg || "–"} vs ${eventCfg.teams[1]} ${ts[1].avg || "–"}`);
+  }
+  el("title-event").textContent = parts.join("   ·   ");
+  el("title-event").classList.toggle("hidden", parts.length === 0);
 }
 
 // ---------- run lifecycle ----------
@@ -176,19 +197,22 @@ function startRun(withBot = false) {
   session = new Session({
     now: performance.now(), w: W, h: H, hard: settings.hard,
     seed: settings.daily ? daySeed(day) : undefined, daily: settings.daily,
-    durations: quick ? { flick: 8000, track: 6000 } : undefined,
-    trials: quick ? 3 : undefined,
+    durations: quick ? { lasthit: 8000, flick: 8000, track: 6000 } : undefined,
   });
   bot = withBot ? new Bot(mulberry32(Math.floor(Math.random() * 2 ** 31)), 0.55 + Math.random() * 0.35) : null;
   const todays = board.today();
   today = { totals: todays.map((e) => e.total), best: board.topToday(1)[0] ?? null };
-  ghost = settings.daily && !quick ? ghostStore.load(day, session.seed, settings.hard) : null;
-  if (ghost && !todays.some((e) => e.id === ghost?.id)) ghost = null; // its score was cleared
+  proRun = !withBot && eventCfg.proArmed;
+  const live = (/** @type {import("./ghost.js").Ghost | null} */ g) => (g && todays.some((e) => e.id === g.id) ? g : null); // its score may have been cleared
+  const raceable = settings.daily && !quick;
+  const pro = raceable && !proRun ? live(proStore.load(day, session.seed, settings.hard)) : null;
+  ghost = pro ?? (raceable ? live(ghostStore.load(day, session.seed, settings.hard)) : null);
+  racingPro = !!pro;
   recorder = new GhostRecorder();
   ghostTrack = { on: 0, total: 0 };
   lastHudBest = "";
-  setHudBest(ghost
-    ? `RACING ${ghost.initials} · ${ghost.total}`
+  setHudBest(proRun ? "PRO RUN · FANS WILL RACE THIS ONE"
+    : ghost ? `${racingPro ? "BEAT THE PRO" : "RACING"} ${ghost.initials} · ${ghost.total}`
     : today.best ? `TODAY'S BEST  ${today.best.initials} · ${today.best.total}` : "NO SCORE YET TODAY · SET THE BAR");
   if (!bot) health.runs++;
   fx.clear();
@@ -247,7 +271,8 @@ function showResult(sum, isDemo) {
   el("res-total").textContent = "0";
   el("res-type").textContent = type.name;
   el("res-type-line").textContent = type.line;
-  el("res-react").textContent = sum.reactionMs ? `${sum.reactionMs} ms` : "–";
+  el("res-react").textContent = sum.cs ? `${sum.cs} CS` : "0 CS";
+  el("res-react-ms").textContent = sum.reactionMs ? `${sum.reactionMs} ms after gold` : "";
   el("res-acc").textContent = `${Math.round(sum.accuracy * 100)}%`;
   el("res-track").textContent = `${Math.round(sum.trackRatio * 100)}%`;
   const crowd = lastProfile.avg !== null;
@@ -255,9 +280,14 @@ function showResult(sum, isDemo) {
     el(id).textContent = crowd ? `Top ${lastProfile.statPct[i]}% today` : "";
   });
   const pl = placeAmong(sum.total, others);
+  const ps = proStats(todays);
+  const proLine = !ps || proRun ? "" : sum.total > ps.pro.total ? ` · You beat PRO ${ps.pro.initials}!` : ` · ${ps.pro.total - sum.total} short of PRO ${ps.pro.initials}`;
   el("res-beat").textContent = isDemo
     ? "DEMO RUN · Click to play"
-    : pl.of > 1 ? placeText(pl.place, pl.of, "today") : "First run of the day. Set the bar!";
+    : (pl.of > 1 ? placeText(pl.place, pl.of, "today") : "First run of the day. Set the bar!") + proLine;
+  teamChoice = null;
+  el("team-pick").classList.toggle("hidden", !eventCfg.teamsOn || isDemo || proRun);
+  renderTeams();
   initials = [0, 0, 0];
   activeSlot = 0;
   renderInitials();
@@ -328,11 +358,17 @@ function saveScore(raw) {
   if (!lastSummary || mode !== "result" || demoResult) return;
   finishCountUp();
   const s = lastSummary;
-  const before = board.today().length;
+  const todayBefore = board.today();
+  const before = todayBefore.length;
+  const proBefore = proStats(todayBefore);
+  const wasPro = proRun;
+  const team = eventCfg.teamsOn && teamChoice !== null && !wasPro ? { team: teamChoice } : {};
   const entry = board.add({
     initials: publicInitials(raw), total: s.total, rank: s.rank, scores: s.scores,
     reactionMs: s.reactionMs, accuracy: s.accuracy, trackRatio: s.trackRatio,
+    ...(wasPro ? { pro: true } : {}), ...team,
   });
+  const beatPro = !wasPro && !!proBefore && s.total > proBefore.pro.total;
   const place = board.placeToday(entry.id);
   const of = before + 1;
   const record = place === 1 && before > 0;
@@ -341,16 +377,30 @@ function saveScore(raw) {
   el("saved-summary").textContent = `${s.rank} · ${s.total} · ${playerType(s.scores).name}`;
   fillBoard(el("saved-top"), board.topToday(5), entry.id);
   const banner = el("record-banner");
-  banner.classList.toggle("hidden", place !== 1);
-  banner.textContent = record ? "NEW DAILY RECORD!" : "FIRST ON TODAY'S BOARD";
-  if (place === 1) {
-    fx.confetti(W, record ? 160 : 70, CONFETTI);
-    if (record) sfx.record(); else sfx.milestone();
+  let bannerText = place === 1 ? (record ? "NEW DAILY RECORD!" : "FIRST ON TODAY'S BOARD") : "";
+  if (wasPro) bannerText = "PRO RUN SAVED · FANS RACE IT NOW";
+  else if (beatPro) bannerText = record ? "NEW RECORD · YOU BEAT THE PRO!" : "YOU BEAT THE PRO!";
+  banner.classList.toggle("hidden", !bannerText);
+  banner.textContent = bannerText;
+  if (place === 1 || beatPro) {
+    fx.confetti(W, record || beatPro ? 160 : 70, CONFETTI);
+    if (record || beatPro) sfx.record(); else sfx.milestone();
+  }
+  if (wasPro && lastCourse.daily && lastRecording.length) {
+    proStore.save({
+      day: dayOf(entry.ts), seed: lastCourse.seed, hard: lastCourse.hard, id: entry.id, initials: entry.initials, pro: true,
+      total: entry.total, lastHits: s.lasthit?.hitAt ?? [], flickHits: s.flick?.hitAt ?? [], track: lastRecording,
+    });
+  }
+  if (wasPro) {
+    eventCfg = { ...eventCfg, proArmed: false };
+    saveEvent(localStorage, eventCfg);
+    proRun = false;
   }
   if (place === 1 && lastCourse.daily && lastRecording.length) {
     ghostStore.save({
       day: dayOf(entry.ts), seed: lastCourse.seed, hard: lastCourse.hard, id: entry.id, initials: entry.initials,
-      total: entry.total, reaction: s.reaction?.times ?? [], flickHits: s.flick?.hitAt ?? [], track: lastRecording,
+      total: entry.total, lastHits: s.lasthit?.hitAt ?? [], flickHits: s.flick?.hitAt ?? [], track: lastRecording,
     });
   }
   drawCardQR(entry, place, of);
@@ -426,6 +476,11 @@ function feedback(outcome, x, y) {
         fx.text(x, y - 40, `x${st.streak} STREAK`, COLORS.mint, 30);
         sfx.milestone();
       }
+    } else if (st instanceof LastHitStage) {
+      sfx.hit();
+      fx.burst(x, y, GOLD, 18, 380);
+      fx.burst(x, y, COLORS.white, 6, 200);
+      fx.shake(2);
     } else {
       sfx.hit();
       fx.burst(x, y, COLORS.mint, 18, 360);
@@ -433,7 +488,7 @@ function feedback(outcome, x, y) {
   } else if (outcome === "miss") {
     sfx.miss();
     fx.burst(x, y, "rgba(255,255,255,0.6)", 6, 160);
-    if (st instanceof ReactionStage) { fx.shake(9); fx.text(x, y - 30, "+40 ms", COLORS.coral, 26); }
+    if (st instanceof LastHitStage) { fx.shake(6); fx.text(x, y - 40, "TOO EARLY  −30", COLORS.coral, 26); }
     else { fx.shake(3); fx.text(x, y - 30, "MISS", COLORS.coral, 22); }
   } else if (outcome === "ally") {
     sfx.ally();
@@ -442,6 +497,22 @@ function feedback(outcome, x, y) {
     fx.text(x, y - 40, "ALLY HIT  −60", COLORS.coral, 30);
   }
 }
+
+function renderTeams() {
+  [0, 1].forEach((i) => {
+    const b = el(`team-${i}`);
+    b.textContent = eventCfg.teams[i];
+    b.classList.toggle("on", teamChoice === i);
+    b.setAttribute("aria-pressed", String(teamChoice === i));
+  });
+}
+/** @param {number} i */
+function pickTeam(i) {
+  teamChoice = teamChoice === i ? null : i;
+  renderTeams();
+}
+el("team-0").addEventListener("click", () => pickTeam(0));
+el("team-1").addEventListener("click", () => pickTeam(1));
 
 el("title").addEventListener("click", () => startRun(false));
 el("start-btn").addEventListener("click", (ev) => { ev.stopPropagation(); startRun(false); });
@@ -462,6 +533,10 @@ window.addEventListener("keydown", (ev) => {
     return;
   }
   if (mode === "result" && !demoResult) {
+    if ((ev.key === "ArrowLeft" || ev.key === "ArrowRight") && !el("team-pick").classList.contains("hidden")) {
+      pickTeam(ev.key === "ArrowLeft" ? 0 : 1);
+      return;
+    }
     const k = ev.key.toUpperCase();
     if (k.length === 1 && ALPHABET.includes(k)) {
       initials[activeSlot] = ALPHABET.indexOf(k);
@@ -498,6 +573,8 @@ function refreshOperator() {
   el("op-demo").textContent = `Demo mode: ${settings.demo ? "on" : "off"}`;
   el("op-course").textContent = `Course: ${settings.daily ? "same for everyone today" : "random each run"}`;
   el("op-motion").textContent = `Motion: ${settings.calm ? "reduced" : "full"}`;
+  el("op-pro").textContent = `Pro run: ${eventCfg.proArmed ? "the next run is the pro's" : "off"}`;
+  el("op-teams").textContent = `Team battle: ${eventCfg.teamsOn ? `${eventCfg.teams[0]} vs ${eventCfg.teams[1]}` : "off"}`;
   el("op-health").textContent = healthLine(health.snapshot(performance.now()));
   el("op-stats").textContent = `Runs today: ${board.today().length} · all time: ${board.all().length} · card link: ${cardBase()}`;
 }
@@ -513,6 +590,23 @@ el("op-sound").onclick = () => { sfx.enabled = !sfx.enabled; refreshOperator(); 
 el("op-music").onclick = () => { music.enabled = !music.enabled; if (!music.enabled) music.stop(); refreshOperator(); };
 el("op-diff").onclick = () => { settings.hard = !settings.hard; refreshOperator(); };
 el("op-demo").onclick = () => { settings.demo = !settings.demo; refreshOperator(); };
+/** @param {Partial<import("./event.js").EventSettings>} patch */
+function updateEvent(patch) {
+  eventCfg = { ...eventCfg, ...patch };
+  saveEvent(localStorage, eventCfg);
+  bus.post({ type: "refresh" });
+  refreshOperator();
+  renderTitleBoard();
+}
+el("op-pro").onclick = () => updateEvent({ proArmed: !eventCfg.proArmed });
+el("op-teams").onclick = () => updateEvent({ teamsOn: !eventCfg.teamsOn });
+el("op-team-names").onclick = () => {
+  const a = prompt("First team name (up to 12 letters)", eventCfg.teams[0]);
+  if (a === null) return;
+  const b = prompt("Second team name (up to 12 letters)", eventCfg.teams[1]);
+  if (b === null) return;
+  updateEvent({ teams: [cleanTeamName(a, eventCfg.teams[0]), cleanTeamName(b, eventCfg.teams[1])] });
+};
 el("op-csv").onclick = () => {
   const blob = new Blob([board.toCSV()], { type: "text/csv" });
   const a = document.createElement("a");
@@ -525,6 +619,7 @@ el("op-clear").onclick = () => {
   if (confirm("Clear all of today's scores? This cannot be undone.")) {
     board.clearToday();
     ghostStore.clear();
+    proStore.clear();
     bus.post({ type: "refresh" });
     refreshOperator();
     renderTitleBoard();
@@ -598,6 +693,16 @@ function updateHud() {
   el("hud-info").textContent = session.phase === "play" ? session.stage.hud() : "";
 }
 
+/** Things a stage did on its own this frame: a drone the lane took. */
+function stageEvents() {
+  const st = session?.stage;
+  if (!(st instanceof LastHitStage)) return;
+  for (const e of st.drainEvents()) {
+    fx.burst(e.x, e.y, "rgba(255,255,255,0.5)", 8, 200);
+    fx.text(e.x, e.y - 50, "LOST", COLORS.dim, 22);
+  }
+}
+
 /**
  * Track stage: trail while locked, a soft blip when the lock starts.
  * @param {number} now
@@ -635,15 +740,9 @@ function raceGhost(now, dt) {
     else recorder.sample(now - st.start, pointer.x, pointer.y, W, H);
   }
   if (!ghost) return;
-  const who = ghost.initials;
-  if (st instanceof ReactionStage) {
-    const theirs = Math.round(median(ghost.reaction));
-    const mine = st.times.length ? `  ·  YOU ${Math.round(median(st.times))} ms` : "";
-    setHudBest(`RACING ${who} · ${theirs} ms${mine}`);
-    const lap = ghost.reaction[st.times.length - 1];
-    if (st.state === "feedback" && lap !== undefined) {
-      drawCenteredText(g, `${who} ${Math.round(lap)} ms`, W / 2, H / 2 + 140, 30, COLORS.sky);
-    }
+  const who = racingPro ? `PRO ${ghost.initials}` : ghost.initials;
+  if (st instanceof LastHitStage) {
+    setHudBest(`${who} ${ghostHitsBy(ghost.lastHits, now - st.start)} CS  ·  YOU ${st.cs}`);
   } else if (st instanceof FlickStage) {
     setHudBest(`${who} ${ghostHitsBy(ghost.flickHits, now - st.start)} HITS  ·  YOU ${st.hits}`);
   } else if (st instanceof TrackStage) {
@@ -676,7 +775,8 @@ function postLive(now) {
     type: "live", demo: !!bot, stage: C.title, step: Math.min(session.index + 1, STAGES.length), of: STAGES.length,
     progress: session.progress(), running: Math.round(done.reduce((a, b) => a + b, 0) + partial),
     pace: pace ? pace.rank : null, players: today.totals.length,
-    racing: ghost ? `${ghost.initials} · ${ghost.total}` : null,
+    racing: ghost ? `${racingPro ? "PRO " : ""}${ghost.initials} · ${ghost.total}` : null,
+    pro: proRun,
   });
 }
 
@@ -734,6 +834,7 @@ function frame() {
     if (session.phase === "intro") drawIntro(session, now);
     else if (session.phase === "play") {
       session.stage.render(g, W, H, now);
+      stageEvents();
       trackEffects(now);
       raceGhost(now, dt);
     }
@@ -803,11 +904,15 @@ window.__skylimit = {
     lastSummary = s.summary();
     lastRecording = rec.track;
     lastCourse = { seed: s.seed, daily: s.daily, hard: s.hard };
+    proRun = eventCfg.proArmed; // same rule as a real run
     showResult(lastSummary, false);
     return lastSummary.total;
   },
   qrUrl() { return qrCanvas.dataset.url; },
   health() { return health.snapshot(performance.now()); },
   get ghost() { return ghost; },
+  /** @param {Partial<import("./event.js").EventSettings>} patch */
+  setEvent(patch) { updateEvent(patch); return eventCfg; },
+  pickTeam,
   ghostStore,
 };

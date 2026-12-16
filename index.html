@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SKY LIMIT — Reflex Lab</title>
-  <meta name="description" content="A 90-second reflex mini game for esports event booths: reaction, flick and tracking, with an offline second-screen leaderboard.">
+  <meta name="description" content="An 80-second reflex mini game for esports event booths: last hits, flicks and tracking, with an offline second-screen leaderboard.">
   <meta name="theme-color" content="#14213D">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
@@ -24,9 +24,10 @@
       <div class="logo"><span class="logo-sky">SKY</span> <span class="logo-limit">LIMIT</span></div>
       <div class="sub">REFLEX LAB</div>
       <ul class="pills">
-        <li>90 seconds</li><li>Mouse only</li><li>Reaction · Flick · Track</li>
+        <li>80 seconds</li><li>Mouse only</li><li>Last Hit · Flick · Track</li>
       </ul>
-      <p class="course-note">Same course for everyone today. Race the leader's ghost.</p>
+      <p class="course-note" id="course-note">Same course for everyone today. Race the leader's ghost.</p>
+      <p id="title-event" class="event-note hidden"></p>
       <button id="start-btn" class="cta">Click to start</button>
       <p class="muted small">Your score is ranked against everyone who played today.</p>
     </div>
@@ -53,7 +54,7 @@
           </div>
           <div id="res-coach" class="coach"><span class="coach-k">COACH</span><span id="res-coach-t"></span></div>
           <div class="tiles">
-            <div class="tile"><div class="tile-v" id="res-react">–</div><div class="tile-k">Reaction</div><div class="tile-p" id="res-react-p"></div></div>
+            <div class="tile"><div class="tile-v" id="res-react">–</div><div class="tile-k">Last hits <span id="res-react-ms"></span></div><div class="tile-p" id="res-react-p"></div></div>
             <div class="tile"><div class="tile-v" id="res-acc">–</div><div class="tile-k">Flick accuracy</div><div class="tile-p" id="res-acc-p"></div></div>
             <div class="tile"><div class="tile-v" id="res-track">–</div><div class="tile-k">On target</div><div class="tile-p" id="res-track-p"></div></div>
           </div>
@@ -68,6 +69,11 @@
       <div id="initials-box">
         <div class="muted small">ENTER YOUR INITIALS</div>
         <div class="initials" id="initials"></div>
+        <div id="team-pick" class="team-pick hidden">
+          <span class="muted small">PICK YOUR SIDE</span>
+          <button id="team-0" class="team"></button>
+          <button id="team-1" class="team"></button>
+        </div>
         <div class="row">
           <button id="save-btn" class="cta">Save score</button>
           <button id="skip-btn" class="ghost">Skip</button>
@@ -107,6 +113,9 @@
       <button id="op-demo">Demo mode: off</button>
       <button id="op-course">Course: same for everyone today</button>
       <button id="op-motion">Motion: full</button>
+      <button id="op-pro">Pro run: off</button>
+      <button id="op-teams">Team battle: off</button>
+      <button id="op-team-names">Rename teams</button>
       <button id="op-csv">Export scores (CSV)</button>
       <button id="op-clear" class="danger">Clear today's scores</button>
       <button id="op-close" class="cta">Close</button>

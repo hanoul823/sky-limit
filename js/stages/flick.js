@@ -1,17 +1,22 @@
 // @ts-check
-import { range } from "../rng.js";
 import { flickScore } from "../scoring.js";
-import { drawAlly, drawEnemy } from "../draw.js";
+import { drawAlly, drawEnemy, drawCover } from "../draw.js";
+
+/** How long a target takes to slide out from cover, and back in at the end of its life (ms). */
+export const PEEK_MS = 110;
 
 /**
- * Stage 2: targets pop out of the clouds. Hit the coral diamonds, leave the blue allies alone.
+ * Stage 2: targets peek out from behind cover, like an opponent swinging an angle.
+ * Hit the coral diamonds, leave the blue allies alone.
  * Targets get smaller and shorter-lived as the stage goes on.
  *
- * @typedef {{ x: number, y: number, r: number, born: number, life: number, kind: "enemy" | "ally" }} Target
+ * @typedef {{ x: number, y: number, r: number, born: number, life: number, kind: "enemy" | "ally",
+ *   cover: number, side: number, fy: number }} Target
+ * cover: which cover it peeks from, side: -1 left edge / 1 right edge, fy: height along the cover 0..1.
  */
 export class FlickStage {
   static title = "FLICK";
-  static hint = "Hit the diamonds. Never the round blue allies.";
+  static hint = "Hit the diamonds as they peek. Never the round blue allies.";
 
   /** @param {{ rng: () => number, now: number, w: number, h: number, durationMs?: number, hard?: boolean }} o */
   constructor(o) {
@@ -58,23 +63,46 @@ export class FlickStage {
     this.h = h;
   }
 
+  /** Three covers across the screen, sized from the current screen. */
+  covers() {
+    const w = Math.min(170, this.w * 0.09);
+    const top = Math.max(150, this.h * 0.3);
+    const bottom = this.h * 0.88;
+    return [0.22, 0.5, 0.78].map((f) => ({ x: this.w * f - w / 2, y: top, w, h: bottom - top }));
+  }
+
+  /**
+   * Where a target is at a time: hidden behind the cover edge, sliding out, holding, sliding back.
+   * @param {Target} t
+   * @param {number} now
+   */
+  targetPos(t, now) {
+    const c = this.covers()[t.cover];
+    const edge = t.side < 0 ? c.x : c.x + c.w;
+    const age = now - t.born;
+    const out = Math.min(1, age / PEEK_MS, Math.max(0, (t.life - age) / PEEK_MS));
+    const ease = 1 - Math.pow(1 - out, 2);
+    const hidden = edge - t.side * t.r * 1.1;
+    const shown = edge + t.side * t.r * 1.5;
+    const span = c.h - t.r * 2.4;
+    return { x: hidden + (shown - hidden) * ease, y: c.y + t.r * 1.2 + span * t.fy };
+  }
+
   /** @param {number} now */
   spawn(now) {
     const p = this.progress(now);
     const scale = Math.min(this.w, this.h) / 900;
     const size = Math.max(0.7, scale) * (this.hard ? 0.85 : 1);
     const r = (34 - 12 * p) * size;
-    const life = (1300 - 650 * p) * (this.hard ? 0.85 : 1);
-    // Margin from the largest size, so the nth target lands on the same spot for every player
-    // whenever it spawns (today's course).
-    const margin = 34 * size + 40;
-    const top = 110; // keep clear of the HUD bar
+    const life = (1300 - 650 * p) * (this.hard ? 0.85 : 1) + PEEK_MS;
     const kind = this.rng() < 0.2 ? "ally" : "enemy";
-    this.target = {
-      x: range(this.rng, margin, this.w - margin),
-      y: range(this.rng, top + margin, this.h - margin),
-      r, born: now, life, kind,
-    };
+    const cover = Math.floor(this.rng() * 3);
+    const side = this.rng() < 0.5 ? -1 : 1;
+    const fy = this.rng();
+    /** @type {Target} */
+    const t = { x: 0, y: 0, r, born: now, life, kind, cover, side, fy };
+    Object.assign(t, this.targetPos(t, now));
+    this.target = t;
     if (kind === "enemy") this.spawned++;
   }
 
@@ -88,6 +116,7 @@ export class FlickStage {
       return;
     }
     const t = this.target;
+    if (t) Object.assign(t, this.targetPos(t, now));
     if (t && now - t.born >= t.life) {
       if (t.kind === "ally") this.allyAvoided++;
       else this.streak = 0; // let an enemy escape
@@ -105,6 +134,7 @@ export class FlickStage {
   pointerDown(x, y, now) {
     if (this.done) return "none";
     const t = this.target;
+    if (t) Object.assign(t, this.targetPos(t, now));
     if (t && Math.hypot(x - t.x, y - t.y) <= t.r * 1.15) {
       this.target = null;
       this.nextSpawnAt = now + 150;
@@ -155,10 +185,13 @@ export class FlickStage {
    */
   render(g, _w, _h, now) {
     const t = this.target;
-    if (!t) return;
-    const left = Math.max(0, 1 - (now - t.born) / t.life);
-    const pop = Math.min(1, (now - t.born) / 80);
-    if (t.kind === "enemy") drawEnemy(g, t.x, t.y, t.r * pop, left);
-    else drawAlly(g, t.x, t.y, t.r * pop);
+    if (t) {
+      const p = this.targetPos(t, now);
+      const left = Math.max(0, 1 - (now - t.born) / t.life);
+      if (t.kind === "enemy") drawEnemy(g, p.x, p.y, t.r, left);
+      else drawAlly(g, p.x, p.y, t.r);
+    }
+    // Cover is drawn last so a target sliding out is partly hidden behind it.
+    for (const c of this.covers()) drawCover(g, c.x, c.y, c.w, c.h);
   }
 }

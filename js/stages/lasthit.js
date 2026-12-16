@@ -1,0 +1,250 @@
+// @ts-check
+import { range } from "../rng.js";
+import { lastHitScore, LAST_HIT_DAMAGE } from "../scoring.js";
+import { drawDrone } from "../draw.js";
+
+/**
+ * Word shown under each last hit.
+ * @param {number} ms time from the bar turning gold to the click
+ */
+export function lastHitLabel(ms) {
+  if (ms < 220) return "LIGHTNING!";
+  if (ms < 300) return "CLEAN";
+  if (ms < 420) return "GOOD";
+  return "JUST IN TIME";
+}
+
+/**
+ * @typedef {{ fx: number, fy: number, spawnAt: number, ticks: { at: number, hp: number }[], openAt: number, closeAt: number,
+ *   state: "alive" | "hit" | "lost", shownAt: number | null, endAt: number, earlyAt: number }} Drone
+ * fx, fy: position as a share of the screen. spawnAt, ticks, openAt, closeAt: ms from the stage start.
+ */
+
+/**
+ * Stage 1, inspired by last-hitting in lane games: storm drones lose health on their own.
+ * When a drone's bar turns gold your hit is enough to finish it. Click it then. Too early wastes the hit,
+ * too late and the lane takes it. Measures reaction time on a real game cue, plus reading which bar drops first.
+ * The whole schedule is made up front from the seed, so every player on today's course sees the same drones.
+ */
+export class LastHitStage {
+  static title = "LAST HIT";
+  static hint = "Click a drone the moment its bar turns gold.";
+
+  /** @param {{ rng: () => number, now: number, w: number, h: number, durationMs?: number, hard?: boolean }} o */
+  constructor(o) {
+    this.rng = o.rng;
+    this.w = o.w;
+    this.h = o.h;
+    this.start = o.now;
+    this.duration = o.durationMs ?? 20000;
+    this.hard = !!o.hard;
+    /** @type {Drone[]} */
+    this.drones = [];
+    this.makeWaves();
+    /** Reaction time of each last hit (ms from the frame that first showed the gold bar). */
+    /** @type {number[]} */
+    this.times = [];
+    /** When each last hit landed, in ms from the stage start (for the ghost race). */
+    /** @type {number[]} */
+    this.hitAt = [];
+    /** Clicks on a drone before its bar turned gold. */
+    this.falseStarts = 0;
+    this.lost = 0;
+    /** Things that happened on their own this frame, for effects (a drone taken by the lane). */
+    /** @type {{ type: "lost", x: number, y: number }[]} */
+    this.events = [];
+    this.lastText = "";
+    this.lastLabel = "";
+    this.lastAt = -Infinity;
+    this.lastNow = o.now;
+    this.done = false;
+  }
+
+  makeWaves() {
+    const waveEvery = 4600;
+    const perWave = 4;
+    for (let wave = 0; 300 + wave * waveEvery + 1300 < this.duration - 900; wave++) {
+      const spawnAt = 300 + wave * waveEvery;
+      for (let i = 0; i < perWave; i++) {
+        const openAt = Math.min(spawnAt + range(this.rng, 1300, 3700), this.duration - 900);
+        const k = openAt / this.duration;
+        const window = (700 - 280 * k) * (this.hard ? 0.85 : 1);
+        // Health drops in uneven chunks until it is low enough for your hit.
+        const n = 3 + Math.floor(this.rng() * 3);
+        const final = range(this.rng, 6, LAST_HIT_DAMAGE - 2);
+        /** @type {{ at: number, hp: number }[]} */
+        const ticks = [];
+        let hp = 100;
+        for (let j = 1; j <= n; j++) {
+          const at = spawnAt + 450 + ((openAt - spawnAt - 450) * j) / (n + 1) + range(this.rng, -120, 120);
+          hp = Math.max(LAST_HIT_DAMAGE + 4, hp - range(this.rng, 8, (hp - LAST_HIT_DAMAGE) / (n - j + 1) * 1.6));
+          ticks.push({ at, hp: Math.round(hp) });
+        }
+        ticks.push({ at: openAt, hp: Math.round(final) });
+        this.drones.push({
+          fx: 0.2 + i * 0.2 + range(this.rng, -0.04, 0.04),
+          fy: range(this.rng, 0.42, 0.72),
+          spawnAt, ticks, openAt, closeAt: openAt + window,
+          state: "alive", shownAt: null, endAt: 0, earlyAt: -Infinity,
+        });
+      }
+    }
+  }
+
+  /**
+   * @param {number} w
+   * @param {number} h
+   */
+  resize(w, h) {
+    this.w = w;
+    this.h = h;
+  }
+
+  radius() {
+    return Math.max(0.7, Math.min(this.w, this.h) / 900) * (this.hard ? 36 : 40);
+  }
+
+  /** @param {Drone} d */
+  pos(d) {
+    return { x: d.fx * this.w, y: 110 + d.fy * (this.h - 110) * 0.92 };
+  }
+
+  /**
+   * Health of a drone at a time in the stage (ms from the start).
+   * @param {Drone} d
+   * @param {number} t
+   */
+  hp(d, t) {
+    let hp = 100;
+    for (const tick of d.ticks) if (tick.at <= t) hp = tick.hp;
+    return hp;
+  }
+
+  /**
+   * Drones on screen and still standing.
+   * @param {number} now
+   * @returns {Drone[]}
+   */
+  alive(now) {
+    const t = now - this.start;
+    return this.drones.filter((d) => d.state === "alive" && d.spawnAt <= t);
+  }
+
+  /** Drones whose window has opened so far (hit, lost or open now). */
+  opened() {
+    return this.drones.filter((d) => d.state !== "alive" || d.shownAt !== null).length;
+  }
+
+  get cs() {
+    return this.times.length;
+  }
+
+  progress(now = this.lastNow) {
+    return Math.min(1, (now - this.start) / this.duration);
+  }
+
+  /** @param {number} now */
+  update(now) {
+    this.lastNow = now;
+    if (this.done) return;
+    const t = now - this.start;
+    for (const d of this.drones) {
+      if (d.state !== "alive") continue;
+      // Time from the frame that first shows the gold bar, as in a reaction test.
+      if (t >= d.openAt && d.shownAt === null) d.shownAt = now;
+      if (t >= d.closeAt) {
+        d.state = "lost";
+        d.endAt = now;
+        this.lost++;
+        this.events.push({ type: "lost", ...this.pos(d) });
+      }
+    }
+    if (t >= this.duration) this.done = true;
+  }
+
+  /**
+   * @param {number} x
+   * @param {number} y
+   * @param {number} now
+   */
+  pointerDown(x, y, now) {
+    if (this.done) return "none";
+    const r = this.radius() * 1.25;
+    let best = null, bestD = Infinity;
+    for (const d of this.alive(now)) {
+      const p = this.pos(d);
+      const dist = Math.hypot(x - p.x, y - p.y);
+      if (dist <= r && dist < bestD) { best = d; bestD = dist; }
+    }
+    if (!best) return "none";
+    if (best.shownAt === null) {
+      best.earlyAt = now;
+      this.falseStarts++;
+      return "miss";
+    }
+    const ms = Math.max(0, now - best.shownAt);
+    best.state = "hit";
+    best.endAt = now;
+    this.times.push(ms);
+    this.hitAt.push(Math.round(now - this.start));
+    this.lastText = `${Math.round(ms)} ms`;
+    this.lastLabel = lastHitLabel(ms);
+    this.lastAt = now;
+    return "hit";
+  }
+
+  /**
+   * @param {number} _x
+   * @param {number} _y
+   */
+  pointerMove(_x, _y) {}
+
+  /** Effects queued since the last call. */
+  drainEvents() {
+    const e = this.events;
+    this.events = [];
+    return e;
+  }
+
+  hud() {
+    return `${this.cs} CS`;
+  }
+
+  result() {
+    const r = lastHitScore({ times: this.times, falseStarts: this.falseStarts, lost: this.lost });
+    return { ...r, times: [...this.times], hitAt: [...this.hitAt], falseStarts: this.falseStarts, lost: this.lost, cs: this.cs };
+  }
+
+  /**
+   * @param {CanvasRenderingContext2D} g
+   * @param {number} _w
+   * @param {number} _h
+   * @param {number} now
+   */
+  render(g, _w, _h, now) {
+    const t = now - this.start;
+    const r = this.radius();
+    for (const d of this.drones) {
+      if (d.spawnAt > t) continue;
+      const fade = d.state === "alive" ? Math.min(1, (t - d.spawnAt) / 250) : Math.max(0, 1 - (now - d.endAt) / 220);
+      if (fade <= 0) continue;
+      const p = this.pos(d);
+      const open = d.state === "alive" && d.shownAt !== null;
+      const left = open ? Math.max(0, 1 - (t - d.openAt) / (d.closeAt - d.openAt)) : 0;
+      g.save();
+      g.globalAlpha = fade;
+      drawDrone(g, p.x, p.y + Math.sin(now / 300 + d.fx * 9) * 3, r, this.hp(d, t) / 100, LAST_HIT_DAMAGE / 100, open, left,
+        now - d.earlyAt < 260, d.state === "lost");
+      g.restore();
+    }
+    if (now - this.lastAt < 650) {
+      g.save();
+      g.globalAlpha = 1 - (now - this.lastAt) / 650;
+      g.font = `800 34px "Segoe UI", Arial, sans-serif`;
+      g.textAlign = "center";
+      g.fillStyle = "#FFD36B";
+      g.fillText(`${this.lastText}  ${this.lastLabel}`, this.w / 2, 170);
+      g.restore();
+    }
+  }
+}

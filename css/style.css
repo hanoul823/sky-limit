@@ -116,6 +116,10 @@ dialog#operator h2 { margin: 0; }
 
 /* Today's course, coaching, health, reduced motion */
 .course-note { color: var(--sky); font-weight: 700; letter-spacing: 0.04em; margin: -16px 0 24px; }
+.event-note { color: #FFD36B; font-weight: 800; letter-spacing: 0.04em; margin: -12px 0 24px; }
+.team-pick { display: flex; gap: 12px; align-items: center; justify-content: center; margin-top: 14px; }
+.team-pick button.team { min-width: 130px; font-weight: 800; letter-spacing: 0.08em; }
+.team-pick button.team.on { background: var(--sky); border-color: var(--sky); color: var(--ink-deep); }
 .hud-best { font-size: 18px; }
 .coach { display: flex; gap: 10px; align-items: baseline; text-align: left; background: rgba(255,107,91,0.12);
   border-left: 4px solid var(--coral); border-radius: 10px; padding: 10px 14px; margin: 0 0 14px; font-size: 17px; line-height: 1.35; }

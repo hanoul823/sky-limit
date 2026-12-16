@@ -12,6 +12,9 @@ export const COLORS = {
   dim: "rgba(255,255,255,0.6)",
 };
 
+/** Gold marks a drone you can finish now. */
+export const GOLD = "#FFD36B";
+
 export const FONT = `"Segoe UI", "Helvetica Neue", Arial, sans-serif`;
 
 /**
@@ -118,7 +121,95 @@ export function drawGlider(g, x, y, r, angle, locked) {
   g.restore();
 }
 
-export const STAT_LABELS = ["REACTION", "FLICK", "TRACK"];
+/**
+ * A storm drone in the last-hit stage, with its health bar. The bar has a notch where your hit is enough.
+ * Once finishable the bar turns gold and a ring closes around the drone (shape and color both change).
+ * @param {CanvasRenderingContext2D} g
+ * @param {number} x
+ * @param {number} y
+ * @param {number} r
+ * @param {number} hp 0..1
+ * @param {number} notch 0..1, where your hit finishes it
+ * @param {boolean} open finishable now
+ * @param {number} left 0..1 of the gold window left
+ * @param {boolean} early just clicked too early
+ * @param {boolean} lost taken by the lane
+ */
+export function drawDrone(g, x, y, r, hp, notch, open, left, early, lost) {
+  g.save();
+  g.translate(x, y);
+  // wings
+  g.fillStyle = lost ? "rgba(255,255,255,0.25)" : "#5B4B8A";
+  g.beginPath();
+  g.moveTo(-r * 1.25, -r * 0.1); g.lineTo(-r * 0.4, -r * 0.45); g.lineTo(-r * 0.4, r * 0.3); g.closePath();
+  g.moveTo(r * 1.25, -r * 0.1); g.lineTo(r * 0.4, -r * 0.45); g.lineTo(r * 0.4, r * 0.3); g.closePath();
+  g.fill();
+  // body
+  g.fillStyle = lost ? "rgba(255,255,255,0.3)" : "#3A2F63";
+  g.strokeStyle = open ? GOLD : "rgba(255,255,255,0.55)";
+  g.lineWidth = open ? 4 : 2;
+  g.beginPath();
+  g.arc(0, 0, r * 0.7, 0, Math.PI * 2);
+  g.fill();
+  g.stroke();
+  // eye
+  g.fillStyle = open ? GOLD : COLORS.coralSoft;
+  g.beginPath();
+  g.arc(0, r * 0.05, r * 0.22, 0, Math.PI * 2);
+  g.fill();
+  if (open) {
+    // closing ring: how long the window stays open
+    g.strokeStyle = GOLD;
+    g.lineWidth = 4;
+    g.shadowColor = GOLD;
+    g.shadowBlur = 14;
+    g.beginPath();
+    g.arc(0, 0, r * (1.05 + 0.5 * left), 0, Math.PI * 2);
+    g.stroke();
+    g.shadowBlur = 0;
+  }
+  // health bar
+  const bw = r * 2.2, bh = Math.max(9, r * 0.28), by = -r * 1.4;
+  g.fillStyle = "rgba(11,20,40,0.85)";
+  g.fillRect(-bw / 2 - 2, by - 2, bw + 4, bh + 4);
+  g.fillStyle = open ? GOLD : early ? COLORS.coral : COLORS.white;
+  g.fillRect(-bw / 2, by, bw * Math.max(0, Math.min(1, hp)), bh);
+  g.fillStyle = "rgba(11,20,40,0.9)";
+  g.fillRect(-bw / 2 + bw * notch - 1.5, by - 3, 3, bh + 6);
+  g.restore();
+}
+
+/**
+ * Cover the flick targets peek out from behind.
+ * @param {CanvasRenderingContext2D} g
+ * @param {number} x left
+ * @param {number} y top
+ * @param {number} w
+ * @param {number} h
+ */
+export function drawCover(g, x, y, w, h) {
+  g.save();
+  const grad = g.createLinearGradient(x, y, x + w, y);
+  grad.addColorStop(0, "#1B2A4F");
+  grad.addColorStop(1, "#223563");
+  g.fillStyle = grad;
+  g.strokeStyle = "rgba(142,197,255,0.35)";
+  g.lineWidth = 2;
+  g.beginPath();
+  g.roundRect(x, y, w, h, 10);
+  g.fill();
+  g.stroke();
+  g.strokeStyle = "rgba(142,197,255,0.12)";
+  for (let k = 1; k < 4; k++) {
+    g.beginPath();
+    g.moveTo(x + 8, y + (h * k) / 4);
+    g.lineTo(x + w - 8, y + (h * k) / 4);
+    g.stroke();
+  }
+  g.restore();
+}
+
+export const STAT_LABELS = ["LAST HIT", "FLICK", "TRACK"];
 
 /**
  * Three-axis skill radar. Your shape in coral, today's crowd average as a dashed outline.

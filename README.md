@@ -1,20 +1,20 @@
 # SKY LIMIT — Reflex Lab
 
-An aim and reflex test for esports event booths that takes about 80 seconds. You play three short stages with one mouse and get a ranked result card that compares you with everyone who played that day.
+An aim and reflex test for esports event booths that takes about 80 seconds. You play three short stages with one mouse: last-hitting drones the moment their health bar turns gold, flicking to targets that peek out from cover, and tracking a glider. At the end you get a ranked result card that compares you with everyone who played that day. For event days there are two extra modes: a guest pro sets a run for fans to beat, and the crowd can split into two teams.
 
 **Play it in the browser:** https://hanoul823.github.io/sky-limit/ (a mouse works best; touch also works). The live leaderboard is at https://hanoul823.github.io/sky-limit/board.html. Open it in a second window to see it update as you play.
 
 ![Title screen with today's top 5](docs/screenshots/title.png)
 
-| Flick stage, racing today's leader | Result screen with a coaching tip | Second-screen leaderboard |
+| Last Hit: click when the bar turns gold | Flick: targets peek out from cover | Track, with the pro's ghost ring |
 |---|---|---|
-| ![Flick stage](docs/screenshots/flick.png) | ![Result screen](docs/screenshots/result.png) | ![Leaderboard](docs/screenshots/board.png) |
+| ![Last Hit stage](docs/screenshots/lasthit.png) | ![Flick stage](docs/screenshots/flick.png) | ![Track stage](docs/screenshots/track.png) |
 
-| Track stage with the leader's ghost ring | Saved, with the QR code | Phone card |
+| Result with a coaching tip and the team pick | Second screen on a Beat the Pro and team battle day | Phone card from the QR code |
 |---|---|---|
-| ![Track stage](docs/screenshots/track.png) | ![Saved screen](docs/screenshots/saved.png) | ![Phone card](docs/screenshots/card.png) |
+| ![Result screen](docs/screenshots/result.png) | ![Leaderboard](docs/screenshots/board.png) | ![Phone card](docs/screenshots/card.png) |
 
-The names and scores in these screenshots come from the simulated player. `tools/screenshots.mjs` plays them in and takes the shots.
+The names and scores in these screenshots come from the simulated player on a demo event day. `tools/screenshots.mjs` plays them in and takes the shots.
 
 ## Made for the booth brief
 
@@ -22,35 +22,42 @@ Built for Category 3 (Event Mini Game) of the Cloud9 x JetBrains "Sky's The Limi
 
 | The brief asks for | SKY LIMIT |
 |---|---|
-| A session under 3 minutes | 71–80 s of play in 1,000 simulated runs |
+| A session under 3 minutes | 82 s from the first click to the result, in each of 1,000 simulated runs |
 | Simple controls, no tutorial | Mouse only. Each stage opens with a one-line instruction |
 | Resets cleanly between players | Idle runs return to the title after 15 s, unsaved results save themselves after 25 s, and the next player starts from a clean screen |
 | Stays responsive during sustained use | 1,000 back-to-back runs with 0 failures, no growth in memory, and a frame-rate readout in the operator menu |
-| A useful gamer skill | Reaction time, flick accuracy and tracking, each scored 0–1000, plus one coaching tip per run |
+| A useful gamer skill | Last-hit timing, flick accuracy and tracking, each scored 0–1000, plus one coaching tip per run |
 | A local live leaderboard on a separate monitor, without Wi-Fi | `board.html` on the second screen updates the moment a score is saved, shows the run in progress, and stores everything on the booth PC |
-| Something to beat | Everyone plays today's course and races the day's leader's ghost |
+| Something to beat | Everyone plays today's course and races the day's leader's ghost, or the guest pro's ghost on a Beat the Pro day |
 
 ## The run
 
-1. **Reaction** (5 trials). Wait for the screen to flash coral, then click. Clicking early adds a 40 ms penalty.
-2. **Flick** (30 s). Targets pop out of the sky. Hit the coral diamonds and leave the round blue allies alone. Targets shrink and expire faster as the stage goes on.
+1. **Last Hit** (20 s). Waves of four drones lose health on their own. When a drone's bar turns gold it is low enough for your hit: click it before the window closes or the lane takes it. Clicking a drone before its bar turns gold costs 30 points. The score counts how many drones you took and how fast you clicked after the gold appeared, and the windows get shorter with each wave. It still measures reaction time, with a cue that MOBA players already know.
+2. **Flick** (30 s). Targets peek out from behind three cover panels and slide back after a moment. Hit the coral diamonds and leave the round blue allies alone. Targets shrink and expire faster as the stage goes on.
 3. **Track** (25 s). Keep the crosshair on a glider that speeds up and changes direction.
 
 Each stage scores 0–1000. The total maps to a Sky Rank: Cumulus, Nimbus, Jetstream, Stratosphere, Orbit.
 
 ## Today's course and the leader's ghost
 
-Everyone who plays on the same day gets the same course: the same flick targets in the same order and spots, and the same glider path. Each stage has its own seed, so a false start in stage 1 can't change what you see in stage 2. That makes the daily leaderboard a fair comparison.
+Everyone who plays on the same day gets the same course: the same drones with the same health bars, the same flick targets from the same covers, and the same glider path. Each stage has its own seed, so an early click in stage 1 can't change what you see in stage 2. That makes the daily leaderboard a fair comparison.
 
-The run holding today's #1 spot is kept as a ghost. While you play, a chip at the top of the screen races you against it: their reaction time against yours, their hit count against yours at the same moment of the flick stage, and in the track stage their crosshair rides along as a dashed ring with their initials. `?course=random` gives every run its own course.
+The run holding today's #1 spot is kept as a ghost. While you play, a chip at the top of the screen races you against it: their last hits against yours and their flick hits against yours at the same moment of the stage, and in the track stage their crosshair rides along as a dashed ring with their initials. `?course=random` gives every run its own course.
+
+## Event modes
+
+Both are switched on from the operator menu (Ctrl+Shift+O) and stay on until staff switch them off.
+
+- **Beat the Pro.** Staff press *Pro run* before a guest pro, a caster or a staff member plays. That one run is saved with a PRO badge, and every fan after it races the pro's ghost instead of the day's leader. The result screen says how far you were from the pro or that you beat them, beating the pro sets off the confetti, and the second screen counts how many fans have beaten the pro today.
+- **Team battle.** Two buttons under the initials let each player pick a side (team names are set in the operator menu, up to 12 letters). The second screen shows each team's average score and player count, and names the leading team once both sides have at least three players. Players who skip the pick still go on the leaderboard.
 
 ## Coaching
 
-After each run the result screen gives one tip, read from what you did. The tip comes from your weakest stage that has something specific to say. For example: "3 of your misses landed to the right of the diamond. Stop the flick a little sooner." or "You trailed the glider 47% of the time. Aim where it is going, not where it is." The tip also travels with the phone card.
+After each run the result screen gives one tip, read from what you did. The tip comes from your weakest stage that has something specific to say. For example: "You clicked 3 drones before their bar turned gold (−30 each). Wait for the gold." or "3 of your misses landed to the right of the diamond. Stop the flick a little sooner." The tip also travels with the phone card.
 
 ## Skill card
 
-The result screen draws a three-axis radar of your stage scores over today's average and names your player type: Lightning (reaction), Sharpshooter (flick), Skyhawk (tracking) or All-Rounder. Each stat shows where it places today ("Top 14% today"), and the total shows your place among today's players ("#3 of 41 players today").
+The result screen draws a three-axis radar of your stage scores over today's average and names your player type: Lightning (last hit), Sharpshooter (flick), Skyhawk (tracking) or All-Rounder. Each stat shows where it places today ("Top 14% today"), and the total shows your place among today's players ("#3 of 41 players today").
 
 After you save, a QR code links to `card.html`, which redraws the card on your phone so you can save or share it. The scores travel in the part of the link after `#`, which browsers never send to a server, so the booth stores nothing about visitors online. The QR encoder is written in this repo and checked against the published Reed-Solomon example and the standard's format and version tables.
 
@@ -62,12 +69,12 @@ After you save, a QR code links to `card.html`, which redraws the card on your p
 - **Color vision and motion.** Enemies and allies differ by shape (diamond vs. round) as well as color, and the tests check that the colors stay distinct under simulated protanopia, deuteranopia and tritanopia. `?motion=low`, the operator menu or the system's reduce-motion setting stops the screen shake and pulsing and cuts particles and confetti.
 - **Works offline.** Scores live in the booth PC's browser storage. The hosted build caches every file on first load and plays from that cache while it refreshes in the background, so a dropped venue Wi-Fi does not stop the line. A file is only replaced by a response of the right type, so a Wi-Fi login page can never overwrite the game. Served from localhost, the service worker stays off (`?sw=1` turns it on for testing).
 - **Safe on two monitors.** During a run the game locks the mouse to its own window and moves the crosshair from raw mouse movement. A wide flick can't carry the cursor onto the leaderboard screen and click it. `?lock=0` turns this off.
-- **Fair reaction timing.** Reaction time counts from the frame that first shows the flash, so a slower PC or a 30 Hz screen adds no time to your result.
+- **Fair reaction timing.** Last-hit time counts from the frame that first shows the gold bar, so a slower PC or a 30 Hz screen adds no time to your result.
 - **Second-screen leaderboard.** Open `board.html` in another window (or press Ctrl+Shift+O → *Open leaderboard window*). It updates the moment a score is saved, with no server, and plays a full-screen celebration when someone takes the day's top spot.
 - **Something to chase.** During a run the HUD shows today's best score, and each stage break shows your running total and where that pace would place you today.
 - **Resets itself.** A run left idle for 15 s returns to the title. An unsaved result is saved after 25 s with blank initials, and the saved screen returns to the title after 15 s, enough time to scan the QR code.
 - **Public-screen safe initials.** Three characters, A–Z and 0–9, with a blocklist for offensive combos.
-- **Operator menu** (Ctrl+Shift+O): sound, music, normal/hard difficulty, attract-mode demo, CSV export, clear today's scores.
+- **Operator menu** (Ctrl+Shift+O): sound, music, normal/hard difficulty, attract-mode demo, pro run, team battle and team names, CSV export, clear today's scores.
 - **Feedback you can feel.** Hit sparks, screen shake on mistakes, a hit sound that climbs with your streak, and a synthesized background track.
 - **Attract mode.** With demo mode on, a simulated player runs the game after 20 s of no input. Touching the mouse starts a real run.
 
@@ -97,7 +104,7 @@ On a Windows booth PC, double-click `booth/launch-booth.bat` instead. It needs n
 
 ## Tests
 
-Open http://localhost:8766/tests/ in a browser. It runs 47 unit tests and a soak test that plays 1,000 complete runs with a simulated player. The unit tests cover scoring, initials, the leaderboard, each stage, the full session, QR encoding, the skill profile, the effects pool, pointer lock, reaction timing, today's course, ghost record and replay, coaching, booth health, color vision and reduced motion.
+Open http://localhost:8766/tests/ in a browser. It runs 50 unit tests and a soak test that plays 1,000 complete runs with a simulated player. The unit tests cover scoring, initials, the leaderboard, each stage, the full session and QR encoding. They also cover the skill profile, the effects pool, pointer lock, last-hit timing, today's course, event modes, ghost record and replay, coaching, booth health, color vision and reduced motion.
 
 From a terminal, `node tools/ci-test.mjs` (Node 22 or later) runs the same page in headless Chrome and exits with an error if any test or soak run fails. GitHub Actions runs it on every push (`.github/workflows/tests.yml`) and posts the counts in the run summary. It needs no npm packages.
 
@@ -117,7 +124,7 @@ The first run on this code reported 157 problems. Fixing them took it to 0. Thre
 
 ```
 js/session.js       run state: intro → stage → … → finished (no DOM, testable)
-js/stages/*.js      reaction, flick, track
+js/stages/*.js      last hit, flick (peek from cover), track
 js/scoring.js       pure scoring rules and ranks
 js/leaderboard.js   offline storage, daily ranking, CSV export
 js/bus.js           live updates to the leaderboard window
@@ -128,7 +135,8 @@ js/fx.js            pooled particles, floating text, screen shake
 js/music.js         synthesized background loop
 js/config.js        public address of card.html
 js/course.js        today's course seeds
-js/ghost.js         record and replay today's leader
+js/ghost.js         record and replay today's leader or the guest pro
+js/event.js         Beat the Pro and team battle settings and standings
 js/coach.js         one tip per run from what the player did
 js/health.js        frame rate, slow frames, uptime for the operator menu
 js/input.js         pointer lock for two-monitor booths

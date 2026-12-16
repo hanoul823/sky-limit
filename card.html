@@ -75,7 +75,7 @@
       text("SKY RANK", W / 2 + 170, 1075, 28, "rgba(255,255,255,0.6)", 600);
 
       text(placeText(d.place, d.of, "that day"), W / 2, 1140, 36, COLORS.mint, 700);
-      const labels = ["Reaction", "Flick", "Track"];
+      const labels = ["Last hit", "Flick", "Track"];
       text(labels.map((l, i) => `${l} top ${d.statPct[i]}%`).join("   ·   "), W / 2, 1186, 28, "rgba(255,255,255,0.75)", 600);
       const tip = tipText(d.tip);
       if (tip) {

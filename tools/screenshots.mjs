@@ -8,8 +8,9 @@ import { join } from "node:path";
 import { openHeadless, waitFor, ROOT } from "./headless.mjs";
 
 const OUT = join(ROOT, "docs", "screenshots");
-// Demo players: initials and simulated skill. The first one ends up as today's leader and ghost.
-const PLAYERS = [["ZEN", 0.95], ["KAI", 0.85], ["MOX", 0.8], ["RIO", 0.7], ["JAX", 0.65], ["LUX", 0.55], ["ORB", 0.45], ["SKY", 0.35]];
+// A demo event day: ACE plays the pro run, then fans pick a side (0 or 1) and save.
+const PRO = ["ACE", 0.9];
+const PLAYERS = [["ZEN", 0.95, 0], ["KAI", 0.85, 1], ["MOX", 0.8, 0], ["RIO", 0.7, 1], ["JAX", 0.65, 0], ["LUX", 0.55, 1], ["ORB", 0.45, 0], ["SKY", 0.35, 1]];
 
 await mkdir(OUT, { recursive: true });
 const page = await openHeadless("index.html");
@@ -48,8 +49,13 @@ try {
   await sleep(500);
   await ready();
 
-  for (const [ini, skill] of PLAYERS) {
+  await evaluate("(window.__skylimit.setEvent({ proArmed: true, teamsOn: true, teams: ['SKY', 'STORM'] }), true)");
+  await evaluate(`window.__skylimit.simulateRun(${PRO[1]})`);
+  await save(String(PRO[0]));
+  await sleep(150);
+  for (const [ini, skill, team] of PLAYERS) {
     await evaluate(`window.__skylimit.simulateRun(${skill})`);
+    await evaluate(`(window.__skylimit.pickTeam(${team}), true)`);
     await save(String(ini));
     await sleep(150);
   }
@@ -60,13 +66,18 @@ try {
   await sleep(800);
   await shot("title.png");
 
-  // A demo run races ZEN's ghost.
+  // A demo run races the pro's ghost.
   await evaluate("(window.__skylimit.startRun(true), true)");
+  await stageIs("LastHitStage");
+  // Catch a moment with a gold bar on screen.
+  await waitFor(() => evaluate(`(() => { const st = window.__skylimit.session?.stage;
+    return st?.constructor?.name === "LastHitStage" && performance.now() - st.start > 5000 && st.alive(performance.now()).some((d) => d.shownAt !== null); })()`), 20000, "no gold bar", 16);
+  await shot("lasthit.png");
   await stageIs("FlickStage");
   await sleep(6000);
   // Catch a diamond just after it appears, before the simulated player reaches it.
   await waitFor(() => evaluate(`(() => { const t = window.__skylimit.session?.stage?.target;
-    return !!t && t.kind === "enemy" && performance.now() - t.born > 120; })()`), 20000, "no target on screen", 16);
+    return !!t && t.kind === "enemy" && performance.now() - t.born > 160; })()`), 20000, "no target on screen", 16);
   await shot("flick.png");
   await stageIs("TrackStage");
   await sleep(9000);
@@ -76,6 +87,7 @@ try {
   await sleep(500);
   await ready();
   await evaluate("window.__skylimit.simulateRun(0.72)");
+  await evaluate("(window.__skylimit.pickTeam(0), true)");
   await sleep(2000);
   await shot("result.png");
   await save("YOU");

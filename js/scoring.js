@@ -3,12 +3,14 @@
 
 export const STAGE_MAX = 1000;
 
-/** Reaction times at or below this get full marks (ms). */
-export const REACTION_BEST_MS = 160;
-/** Reaction times at or above this get zero (ms). */
-export const REACTION_WORST_MS = 520;
-/** Each false start adds this much to the median before scoring (ms). */
-export const FALSE_START_PENALTY_MS = 40;
+/** Last hit: a drone is finishable once its health is at or below this (percent). */
+export const LAST_HIT_DAMAGE = 24;
+/** Last-hit reaction at or below this gets full speed marks (ms). */
+export const LAST_HIT_BEST_MS = 180;
+/** Last-hit reaction at or above this gets no speed marks (ms). */
+export const LAST_HIT_WORST_MS = 700;
+/** Clicking a drone before its bar turns gold costs this many points. */
+export const EARLY_CLICK_PENALTY = 30;
 /** Hitting a friendly (blue) target in the flick stage costs this many points. */
 export const ALLY_HIT_PENALTY = 60;
 
@@ -30,15 +32,19 @@ export function median(values) {
 }
 
 /**
- * @param {{ times: number[], falseStarts: number }} r
- * @returns {{ score: number, medianMs: number }}
+ * Last-hit stage: share of gold windows you took, weighted by how fast you took them.
+ * @param {{ times: number[], falseStarts: number, lost: number }} r
+ * times = reaction of each last hit, lost = drones the lane took before you did
+ * @returns {{ score: number, medianMs: number, csRate: number }}
  */
-export function reactionScore(r) {
-  if (r.times.length === 0) return { score: 0, medianMs: NaN };
+export function lastHitScore(r) {
+  const windows = r.times.length + r.lost;
+  const csRate = windows === 0 ? 0 : r.times.length / windows;
+  if (r.times.length === 0) return { score: 0, medianMs: NaN, csRate };
   const med = median(r.times);
-  const effective = med + r.falseStarts * FALSE_START_PENALTY_MS;
-  const t = (REACTION_WORST_MS - effective) / (REACTION_WORST_MS - REACTION_BEST_MS);
-  return { score: Math.round(clamp(t, 0, 1) * STAGE_MAX), medianMs: Math.round(med) };
+  const speed = clamp((LAST_HIT_WORST_MS - med) / (LAST_HIT_WORST_MS - LAST_HIT_BEST_MS), 0, 1);
+  const raw = STAGE_MAX * csRate * (0.6 + 0.4 * speed) - r.falseStarts * EARLY_CLICK_PENALTY;
+  return { score: Math.round(clamp(raw, 0, STAGE_MAX)), medianMs: Math.round(med), csRate };
 }
 
 /**

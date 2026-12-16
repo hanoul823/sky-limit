@@ -1,17 +1,19 @@
 // @ts-check
 /**
  * Race today's leader. The run that holds today's #1 spot is kept as a ghost:
- * its reaction times, when each flick hit landed, and its crosshair path in the track stage.
+ * when each last hit and each flick hit landed, and its crosshair path in the track stage.
  * Everyone plays the same course on a given day, so the ghost lines up with your run.
  */
 
-export const GHOST_KEY = "skylimit.ghost.v1";
+export const GHOST_KEY = "skylimit.ghost.v2";
+/** The guest pro's run in Beat the Pro mode, kept apart from the daily leader. */
+export const PRO_GHOST_KEY = "skylimit.proghost.v1";
 /** Track-stage crosshair samples per second. */
 export const GHOST_HZ = 30;
 
 /**
  * @typedef {{ day: string, seed: number, hard: boolean, id: string, initials: string, total: number,
- *   reaction: number[], flickHits: number[], track: number[] }} Ghost
+ *   lastHits: number[], flickHits: number[], track: number[], pro?: boolean }} Ghost
  * track is flat: [ms, x, y, ms, x, y, ...] with x and y in 0..1000 of the screen size.
  */
 
@@ -62,7 +64,7 @@ export function ghostPos(track, ms, w, h) {
 }
 
 /**
- * How many flick hits the ghost had landed by a time in the flick stage.
+ * How many hits (last hits or flick hits) the ghost had landed by a time in a stage.
  * @param {number[]} hits ms from stage start, ascending
  * @param {number} ms
  */
@@ -74,15 +76,19 @@ export function ghostHitsBy(hits, ms) {
 
 /** Keeps today's leader ghost in browser storage. */
 export class GhostStore {
-  /** @param {{ getItem(k: string): string | null, setItem(k: string, v: string): void, removeItem(k: string): void }} kv */
-  constructor(kv) {
+  /**
+   * @param {{ getItem(k: string): string | null, setItem(k: string, v: string): void, removeItem(k: string): void }} kv
+   * @param {string} [key]
+   */
+  constructor(kv, key = GHOST_KEY) {
     this.kv = kv;
+    this.key = key;
   }
 
   /** @param {Ghost} ghost */
   save(ghost) {
     try {
-      this.kv.setItem(GHOST_KEY, JSON.stringify(ghost));
+      this.kv.setItem(this.key, JSON.stringify(ghost));
     } catch {
       // Storage full: the race is a bonus, the game goes on without it.
     }
@@ -97,9 +103,9 @@ export class GhostStore {
    */
   load(day, seed, hard) {
     try {
-      const g = JSON.parse(this.kv.getItem(GHOST_KEY) || "null");
+      const g = JSON.parse(this.kv.getItem(this.key) || "null");
       if (!g || g.day !== day || g.seed !== seed || g.hard !== hard) return null;
-      if (!Array.isArray(g.reaction) || !Array.isArray(g.flickHits) || !Array.isArray(g.track)) return null;
+      if (!Array.isArray(g.lastHits) || !Array.isArray(g.flickHits) || !Array.isArray(g.track)) return null;
       return g;
     } catch {
       return null;
@@ -107,6 +113,6 @@ export class GhostStore {
   }
 
   clear() {
-    this.kv.removeItem(GHOST_KEY);
+    this.kv.removeItem(this.key);
   }
 }

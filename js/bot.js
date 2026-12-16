@@ -1,6 +1,6 @@
 // @ts-check
 import { range } from "./rng.js";
-import { ReactionStage } from "./stages/reaction.js";
+import { LastHitStage } from "./stages/lasthit.js";
 import { FlickStage } from "./stages/flick.js";
 import { TrackStage } from "./stages/track.js";
 
@@ -37,17 +37,32 @@ export class Bot {
     if (s.phase !== "play" || !s.stage) return out;
     const st = s.stage;
 
-    if (st instanceof ReactionStage) {
-      if (st.state === "go") {
-        if (this.clickAt === null) this.clickAt = now + range(this.rng, 300, 420) - this.skill * 140;
-        if (now >= this.clickAt) {
-          out.push(s.pointerDown(this.x, this.y, now));
+    if (st instanceof LastHitStage) {
+      const t = now - st.start;
+      const alive = st.alive(now);
+      // Take the gold drone that closes first; otherwise wait over the one that opens next.
+      const open = alive.filter((d) => d.shownAt !== null).sort((a, b) => a.closeAt - b.closeAt)[0];
+      const next = open ?? alive.filter((d) => d.shownAt === null).sort((a, b) => a.openAt - b.openAt)[0];
+      if (next) {
+        const p = st.pos(next);
+        this.moveToward(p.x, p.y, dt, open ? 0.02 + 0.02 * this.skill : 0.004 + 0.004 * this.skill);
+        s.pointerMove(this.x, this.y);
+      }
+      if (open) {
+        if (this.aimed !== open) {
+          this.aimed = open;
+          this.clickAt = now + range(this.rng, 250, 430) - this.skill * 130;
+        }
+        if (this.clickAt !== null && now >= this.clickAt) {
+          const err = st.radius() * (1.3 - this.skill) * (this.rng() - 0.5);
+          out.push(s.pointerDown(this.x + err, this.y + err, now));
           this.clickAt = null;
         }
       } else {
+        this.aimed = null;
         this.clickAt = null;
-        // rare false start, like a real nervous player
-        if (st.state === "wait" && this.rng() < 0.0004 * (1 - this.skill)) out.push(s.pointerDown(this.x, this.y, now));
+        // rare early click, like a real nervous player
+        if (next && next.openAt - t < 300 && this.rng() < 0.002 * (1 - this.skill)) out.push(s.pointerDown(this.x, this.y, now));
       }
     } else if (st instanceof FlickStage) {
       const t = st.target;

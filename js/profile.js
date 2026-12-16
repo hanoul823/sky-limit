@@ -6,7 +6,7 @@ import { parseTip } from "./coach.js";
  */
 
 export const PLAYER_TYPES = {
-  LIGHTNING: { name: "LIGHTNING", line: "You react before most people see it." },
+  LIGHTNING: { name: "LIGHTNING", line: "The bar turns gold and the hit is already yours." },
   SHARPSHOOTER: { name: "SHARPSHOOTER", line: "Snap, click, gone. Your flicks land." },
   SKYHAWK: { name: "SKYHAWK", line: "Once you lock on, you stay on." },
   ALLROUNDER: { name: "ALL-ROUNDER", line: "No weak spot. Every skill pulls its weight." },
@@ -16,7 +16,7 @@ export const PLAYER_TYPES = {
 export const BALANCE_SPREAD = 90;
 
 /**
- * @param {number[]} scores reaction, flick and track scores, each 0..1000
+ * @param {number[]} scores last-hit, flick and track scores, each 0..1000
  */
 export function playerType(scores) {
   const max = Math.max(...scores);

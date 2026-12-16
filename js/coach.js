@@ -10,9 +10,9 @@ const DIRS = { right: "to the right of", left: "to the left of", low: "below", h
 
 /** Tip codes and their wording. */
 export const TIPS = {
-  early: (/** @type {number} */ n) => `${n} early clicks added ${n * 40} ms. Keep still until the sky turns coral.`,
-  slow: (/** @type {number} */ n) => `Your reaction median was ${n} ms. Watch the whole sky, not one spot, and click on the first change.`,
-  uneven: (/** @type {number} */ n) => `Your reaction times spread over ${n} ms. The same grip on every trial steadies them.`,
+  early: (/** @type {number} */ n) => `You clicked ${n} drones before their bar turned gold (−30 each). Wait for the gold.`,
+  slow: (/** @type {number} */ n) => `Your last hits came ${n} ms after the gold. Rest your crosshair on the lowest bar so you only have to click.`,
+  lost: (/** @type {number} */ n) => `The lane took ${n} drones before you did. Watch the lowest bars, not the newest drone.`,
   ally: (/** @type {number} */ n) => `You hit ${n} round blue allies (−60 each). Check the shape first: only diamonds are targets.`,
   right: (/** @type {number} */ n) => `${n} of your misses landed ${DIRS.right} the diamond. Stop the flick a little sooner.`,
   left: (/** @type {number} */ n) => `${n} of your misses landed ${DIRS.left} the diamond. Stop the flick a little sooner.`,
@@ -35,18 +35,15 @@ export function tipText(tip) {
 }
 
 /**
- * @param {any} r reaction stage result
+ * @param {any} r last-hit stage result
  * @returns {Tip | null}
  */
-function reactionTip(r) {
+function lastHitTip(r) {
   if (!r) return null;
   if (r.falseStarts >= 2) return { code: "early", n: r.falseStarts };
-  const times = (r.times || []).filter((/** @type {number} */ t) => t < 1000);
-  if (times.length >= 3) {
-    const spread = Math.round(Math.max(...times) - Math.min(...times));
-    if (spread >= 160) return { code: "uneven", n: spread };
-  }
-  if (r.medianMs >= 300) return { code: "slow", n: Math.round(r.medianMs) };
+  const windows = (r.cs || 0) + (r.lost || 0);
+  if (windows > 0 && r.lost / windows >= 0.25) return { code: "lost", n: r.lost };
+  if (r.medianMs >= 380) return { code: "slow", n: Math.round(r.medianMs) };
   return null;
 }
 
@@ -87,11 +84,11 @@ function trackTip(t) {
 
 /**
  * Pick the tip for the player's weakest stage that has something specific to say.
- * @param {{ scores: number[], reaction: any, flick: any, track: any }} s run summary
+ * @param {{ scores: number[], lasthit: any, flick: any, track: any }} s run summary
  * @returns {Tip}
  */
 export function coachTip(s) {
-  const finders = [() => reactionTip(s.reaction), () => flickTip(s.flick), () => trackTip(s.track)];
+  const finders = [() => lastHitTip(s.lasthit), () => flickTip(s.flick), () => trackTip(s.track)];
   const order = [0, 1, 2].sort((a, b) => s.scores[a] - s.scores[b]);
   for (const i of order) {
     const tip = finders[i]();

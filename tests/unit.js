@@ -1,12 +1,12 @@
 // @ts-check
 import { mulberry32 } from "../js/rng.js";
 import {
-  median, reactionScore, flickScore, trackScore, rankFor, percentBeaten,
-  STAGE_MAX, REACTION_BEST_MS, REACTION_WORST_MS,
+  median, lastHitScore, flickScore, trackScore, rankFor, percentBeaten,
+  STAGE_MAX, LAST_HIT_BEST_MS, LAST_HIT_WORST_MS, LAST_HIT_DAMAGE,
 } from "../js/scoring.js";
 import { normalizeInitials, isBlocked, publicInitials } from "../js/initials.js";
 import { Leaderboard, MemoryKV, dayOf, MAX_ENTRIES, STORAGE_KEY } from "../js/leaderboard.js";
-import { ReactionStage } from "../js/stages/reaction.js";
+import { LastHitStage, lastHitLabel } from "../js/stages/lasthit.js";
 import { FlickStage } from "../js/stages/flick.js";
 import { TrackStage } from "../js/stages/track.js";
 import { Session, INTRO_MS } from "../js/session.js";
@@ -40,13 +40,14 @@ export const tests = [
     ok(Number.isNaN(median([])), "empty median should be NaN");
   }],
 
-  ["reaction score: best, worst and false-start penalty", () => {
-    eq(reactionScore({ times: [REACTION_BEST_MS], falseStarts: 0 }).score, STAGE_MAX);
-    eq(reactionScore({ times: [REACTION_WORST_MS], falseStarts: 0 }).score, 0);
-    const clean = reactionScore({ times: [250, 260, 270], falseStarts: 0 }).score;
-    const sloppy = reactionScore({ times: [250, 260, 270], falseStarts: 2 }).score;
-    ok(sloppy < clean, "false starts must lower the score");
-    eq(reactionScore({ times: [], falseStarts: 0 }).score, 0);
+  ["last-hit score: every window taken fast is max, slow and missed ones cost, early clicks cost", () => {
+    eq(lastHitScore({ times: [LAST_HIT_BEST_MS, LAST_HIT_BEST_MS], falseStarts: 0, lost: 0 }).score, STAGE_MAX);
+    eq(lastHitScore({ times: [LAST_HIT_WORST_MS], falseStarts: 0, lost: 0 }).score, Math.round(STAGE_MAX * 0.6), "slow but taken still counts");
+    const clean = lastHitScore({ times: [250, 260, 270], falseStarts: 0, lost: 1 }).score;
+    ok(lastHitScore({ times: [250, 260, 270], falseStarts: 2, lost: 1 }).score < clean, "early clicks must lower the score");
+    ok(lastHitScore({ times: [250, 260, 270], falseStarts: 0, lost: 5 }).score < clean, "drones lost to the lane must lower the score");
+    eq(lastHitScore({ times: [], falseStarts: 0, lost: 4 }).score, 0);
+    ok(Number.isNaN(lastHitScore({ times: [], falseStarts: 0, lost: 0 }).medianMs), "no hits has no median");
   }],
 
   ["flick score rewards hits and punishes ally hits", () => {
@@ -122,27 +123,44 @@ export const tests = [
     eq(lb.all().length, MAX_ENTRIES);
   }],
 
-  ["reaction stage: false start, then a clean click", () => {
-    let now = 0;
-    const st = new ReactionStage({ rng: mulberry32(1), now, trials: 1 });
-    eq(st.pointerDown(0, 0, 10), "miss");
+  ["last-hit stage: early click, then a last hit timed from the gold frame", () => {
+    const st = new LastHitStage({ rng: mulberry32(1), now: 0, w: 1280, h: 800, durationMs: 20000 });
+    const d = st.drones[0];
+    let now = d.spawnAt + 100; st.update(now);
+    const p = st.pos(d);
+    eq(st.pointerDown(p.x, p.y, now), "miss", "bar is not gold yet");
     eq(st.falseStarts, 1);
-    now = 800; st.update(now); // early message ends, new wait starts
-    now += 3000; st.update(now); // flash is on
-    eq(st.state, "go");
-    const goAt = st.stateAt;
-    eq(st.pointerDown(0, 0, goAt + 230), "hit");
-    now = goAt + 230 + 800; st.update(now);
-    ok(st.done, "stage should end after the only trial");
+    eq(st.pointerDown(-500, -500, now), "none", "empty sky is not a mistake");
+    now = d.openAt + 40; st.update(now); // first frame with the gold bar
+    eq(d.shownAt, now);
+    ok(st.hp(d, now - st.start) <= LAST_HIT_DAMAGE, "gold means low enough for your hit");
+    eq(st.pointerDown(p.x, p.y, now + 230), "hit");
     eq(st.result().times[0], 230);
+    eq(st.cs, 1);
   }],
 
-  ["reaction stage: no click counts as a slow trial (line keeps moving)", () => {
+  ["last-hit stage: a drone left alone is taken by the lane, and the stage ends on time", () => {
+    const st = new LastHitStage({ rng: mulberry32(2), now: 0, w: 1280, h: 800, durationMs: 20000 });
     let now = 0;
-    const st = new ReactionStage({ rng: mulberry32(2), now, trials: 1 });
-    for (let i = 0; i < 400 && !st.done; i++) { now += 16; st.update(now); }
-    ok(st.done, "should finish without input");
-    eq(st.result().times[0], 1000);
+    while (!st.done && now < 30000) { now += 16; st.update(now); }
+    ok(st.done && now >= 20000 && now < 20100, "ends after 20 s");
+    eq(st.lost, st.drones.length, "every untouched drone is lost");
+    eq(st.result().score, 0);
+    ok(st.drones.every((d) => d.closeAt <= 20000), "every window closes before the stage ends");
+    ok(st.drones.length >= 12, "enough drones to make a score");
+  }],
+
+  ["last-hit stage: health only goes down and windows get shorter", () => {
+    const st = new LastHitStage({ rng: mulberry32(3), now: 0, w: 1280, h: 800 });
+    for (const d of st.drones) {
+      let prev = 100;
+      for (const tick of d.ticks) { ok(tick.hp <= prev, "health never goes up"); prev = tick.hp; }
+      ok(d.ticks.slice(0, -1).every((t) => t.hp > LAST_HIT_DAMAGE), "not finishable before its window");
+    }
+    const first = st.drones[0], last = st.drones[st.drones.length - 1];
+    ok(last.closeAt - last.openAt < first.closeAt - first.openAt, "late windows are shorter");
+    eq(lastHitLabel(200), "LIGHTNING!");
+    eq(lastHitLabel(500), "JUST IN TIME");
   }],
 
   ["flick stage: enemy hit, ally hit, empty click", () => {
@@ -171,6 +189,26 @@ export const tests = [
     }
   }],
 
+  ["flick stage: targets peek out from behind cover and slide back", () => {
+    const st = new FlickStage({ rng: mulberry32(8), now: 0, w: 1280, h: 800, durationMs: 30000 });
+    let checked = 0;
+    for (let now = 0; now < 30000 && checked < 10; now += 16) {
+      st.update(now);
+      const t = st.target;
+      if (!t || now - t.born > 0) continue;
+      const c = st.covers()[t.cover];
+      const edge = t.side < 0 ? c.x : c.x + c.w;
+      const hidden = st.targetPos(t, t.born);
+      ok(t.side < 0 ? hidden.x > edge : hidden.x < edge, "starts behind the cover");
+      const out = st.targetPos(t, t.born + 300);
+      ok(t.side < 0 ? out.x < edge : out.x > edge, "is out in the open while it holds");
+      const back = st.targetPos(t, t.born + t.life);
+      ok(Math.abs(back.x - hidden.x) < 1, "slides back in at the end");
+      checked++;
+    }
+    ok(checked >= 10, "saw enough targets");
+  }],
+
   ["track stage: perfect follower scores near max, idle mouse scores low", () => {
     const run = (/** @type {boolean} */ follow) => {
       const st = new TrackStage({ rng: mulberry32(5), now: 0, w: 1280, h: 800, durationMs: 10000 });
@@ -194,7 +232,7 @@ export const tests = [
   }],
 
   ["session runs all three stages in order and sums the score", () => {
-    const s = new Session({ now: 0, w: 1280, h: 800, seed: 11, trials: 2, durations: { flick: 3000, track: 3000 } });
+    const s = new Session({ now: 0, w: 1280, h: 800, seed: 11, durations: { lasthit: 6000, flick: 3000, track: 3000 } });
     let now = 0;
     /** @type {string[]} */
     const seen = [];
@@ -204,12 +242,14 @@ export const tests = [
       if (s.phase === "play") {
         const name = /** @type {any} */ (s.stage).constructor.title;
         if (seen[seen.length - 1] !== name) seen.push(name);
-        if (s.stage instanceof ReactionStage && s.stage.state === "go") s.pointerDown(0, 0, now);
+        const st = s.stage;
+        if (st instanceof LastHitStage) for (const d of st.alive(now)) if (d.shownAt !== null && now - d.shownAt >= 250) { const p = st.pos(d); s.pointerDown(p.x, p.y, now); }
       }
     }
-    eq(seen.join(","), "REACTION,FLICK,TRACK");
+    eq(seen.join(","), "LAST HIT,FLICK,TRACK");
     const sum = s.summary();
-    eq(sum.total, sum.reaction.score + sum.flick.score + sum.track.score);
+    eq(sum.total, sum.lasthit.score + sum.flick.score + sum.track.score);
+    ok(sum.cs > 0 && sum.reactionMs > 0, "last hits and their timing are in the summary");
     ok(now >= INTRO_MS * 3, "intros were shown");
   }],
 ];
@@ -219,7 +259,6 @@ import { gfMul, rsDivisor, rsRemainder, formatBits, versionBits, encodeQR, decod
 import { playerType, statTopPct, crowdAverage, paceRank, cardUrl, parseCard, PLAYER_TYPES, placeAmong, placeText } from "../js/profile.js";
 import { applyMovement } from "../js/input.js";
 import { Fx, MAX_PARTICLES } from "../js/fx.js";
-import { reactionLabel } from "../js/stages/reaction.js";
 
 tests.push(
   ["qr: Reed-Solomon matches the published HELLO WORLD 1-Q example", () => {
@@ -346,13 +385,6 @@ tests.push(
     eq(st.bestStreak, 4);
   }],
 
-  ["reaction labels", () => {
-    eq(reactionLabel(180), "LIGHTNING!");
-    eq(reactionLabel(240), "FAST");
-    eq(reactionLabel(300), "GOOD");
-    eq(reactionLabel(1000), "TOO SLOW");
-  }],
-
   ["leaderboard stores stage scores and exports them", () => {
     const lb = new Leaderboard(new MemoryKV());
     lb.add({ initials: "AAA", total: 1500, rank: "JETSTREAM", scores: [400, 500, 600], reactionMs: 300, accuracy: 0.8, trackRatio: 0.6 });
@@ -377,21 +409,12 @@ tests.push(
     eq(`${p.x},${p.y}`, "0,599");
   }],
 
-  ["reaction time is measured from the frame that shows the flash", () => {
-    const st = new ReactionStage({ rng: mulberry32(3), now: 0, trials: 1 });
-    const goAt = st.goAt;
-    st.update(goAt + 30); // the first frame after the scheduled moment
-    eq(st.state, "go");
-    eq(st.stateAt, goAt + 30);
-    st.pointerDown(0, 0, goAt + 30 + 250);
-    eq(st.result().times[0], 250);
-  }],
-
 );
 
 // ---------- today's course, ghost race, coaching, booth health, color vision ----------
 import { daySeed, stageSeed } from "../js/course.js";
-import { GhostRecorder, GhostStore, ghostPos, ghostHitsBy } from "../js/ghost.js";
+import { GhostRecorder, GhostStore, ghostPos, ghostHitsBy, GHOST_KEY, PRO_GHOST_KEY } from "../js/ghost.js";
+import { loadEvent, saveEvent, cleanTeamName, proStats, teamStats, teamLeader, EVENT_KEY } from "../js/event.js";
 import { coachTip, tipText, parseTip, TIPS } from "../js/coach.js";
 import { Health, healthLine } from "../js/health.js";
 import { COLORS } from "../js/draw.js";
@@ -446,24 +469,32 @@ tests.push(
     ok(stageSeed(5, 0) !== stageSeed(5, 1), "each stage has its own seed");
   }],
 
-  ["course: two different players see the same flick targets and glider path", () => {
+  ["course: two different players see the same drones, flick targets and glider path", () => {
     const seed = daySeed("2027-01-05");
     /** @param {boolean} clicky */
     const targets = (clicky) => {
-      const s = new Session({ now: 0, w: 1280, h: 800, seed, daily: true, trials: 1, durations: { flick: 20000, track: 2000 } });
+      const s = new Session({ now: 0, w: 1280, h: 800, seed, daily: true, durations: { lasthit: 6000, flick: 20000, track: 2000 } });
       const seen = [];
+      let drones = "";
       let t = 0, early = 0;
       for (; s.phase !== "finished" && t < 120000 && seen.length < 8; t += 16) {
         s.update(t);
         const st = s.stage;
-        if (st instanceof ReactionStage && st.state === "go") s.pointerDown(0, 0, t + 200);
-        if (st instanceof ReactionStage && st.state === "wait" && clicky && early < 2 && t - st.stateAt > 300) { early++; s.pointerDown(0, 0, t); } // two false starts
+        if (st instanceof LastHitStage) {
+          if (!drones) drones = st.drones.map((d) => `${d.fx.toFixed(3)},${d.fy.toFixed(3)},${Math.round(d.openAt)}`).join(" ");
+          for (const d of st.alive(t)) {
+            const p = st.pos(d);
+            if (clicky && d.shownAt === null && early < 2) { early++; s.pointerDown(p.x, p.y, t); } // two early clicks
+            if (clicky && d.shownAt !== null && t - d.shownAt >= 250) s.pointerDown(p.x, p.y, t);
+          }
+        }
         if (st instanceof FlickStage && st.target && seen.at(-1) !== st.target) {
           seen.push(st.target);
           if (clicky) s.pointerDown(st.target.x, st.target.y, t); // one player hits everything
         }
       }
-      return seen.map((x) => `${x.kind}:${Math.round(x.x)},${Math.round(x.y)}`).join(" ");
+      // where each target peeks from (its on-screen spot also depends on when you look mid-slide)
+      return drones + " | " + seen.map((x) => `${x.kind}:${x.cover},${x.side},${x.fy.toFixed(3)}`).join(" ");
     };
     eq(targets(true), targets(false), "the nth target is the same whatever the player did before");
     const a = new TrackStage({ rng: mulberry32(stageSeed(seed, 2)), now: 0, w: 1280, h: 800 });
@@ -486,13 +517,20 @@ tests.push(
   ["ghost: store keeps one ghost per day, course and difficulty", () => {
     const kv = new MemoryKV();
     const store = new GhostStore(kv);
-    const g = { day: "2027-01-05", seed: 7, hard: false, id: "x", initials: "ACE", total: 2400, reaction: [200], flickHits: [500], track: [0, 1, 2] };
+    const g = { day: "2027-01-05", seed: 7, hard: false, id: "x", initials: "ACE", total: 2400, lastHits: [2000], flickHits: [500], track: [0, 1, 2] };
     store.save(g);
     eq(store.load("2027-01-05", 7, false)?.initials, "ACE");
     eq(store.load("2027-01-06", 7, false), null, "yesterday's ghost is not raced today");
     eq(store.load("2027-01-05", 7, true), null, "hard mode has its own ghost");
-    kv.setItem("skylimit.ghost.v1", "{broken");
+    const pro = new GhostStore(kv, PRO_GHOST_KEY);
+    eq(pro.load("2027-01-05", 7, false), null, "the pro's ghost is stored apart");
+    pro.save({ ...g, initials: "PRO", pro: true });
+    eq(store.load("2027-01-05", 7, false)?.initials, "ACE", "saving the pro keeps the leader");
+    eq(pro.load("2027-01-05", 7, false)?.initials, "PRO");
+    kv.setItem(GHOST_KEY, "{broken");
     eq(store.load("2027-01-05", 7, false), null, "corrupted storage is ignored");
+    kv.setItem(GHOST_KEY, JSON.stringify({ ...g, lastHits: undefined, reaction: [200] }));
+    eq(store.load("2027-01-05", 7, false), null, "a ghost from the old reaction stage is not raced");
     store.clear();
     eq(store.load("2027-01-05", 7, false), null);
   }],
@@ -516,7 +554,7 @@ tests.push(
   ["stages record what coaching needs", () => {
     const f = new FlickStage({ rng: mulberry32(4), now: 0, w: 1280, h: 800, durationMs: 60000 });
     let t = 0;
-    while (!f.target) { t += 16; f.update(t); }
+    while (!f.target || t - f.target.born < 200) { t += 16; f.update(t); } // fully out from cover
     const tg = /** @type {any} */ (f.target);
     f.pointerDown(tg.x + tg.r * 2, tg.y, t); // miss to the right
     eq(f.missOffsets.length, 1);
@@ -536,17 +574,19 @@ tests.push(
   }],
 
   ["coach: picks a specific tip for the weakest stage", () => {
-    const base = { reaction: { falseStarts: 0, times: [220, 230, 240], medianMs: 230 }, flick: { allyHits: 0, missOffsets: [], spawned: 30, hits: 28 },
+    const base = { lasthit: { falseStarts: 0, times: [220, 230, 240], medianMs: 230, cs: 3, lost: 0 }, flick: { allyHits: 0, missOffsets: [], spawned: 30, hits: 28 },
       track: { totalMs: 20000, behindMs: 0, aheadMs: 0 } };
     eq(coachTip({ ...base, scores: [900, 900, 900] }).code, "clean");
-    eq(coachTip({ ...base, scores: [400, 900, 900], reaction: { falseStarts: 3, times: [250], medianMs: 250 } }).code, "early");
+    eq(coachTip({ ...base, scores: [400, 900, 900], lasthit: { falseStarts: 3, times: [250], medianMs: 250, cs: 1, lost: 0 } }).code, "early");
+    eq(coachTip({ ...base, scores: [400, 900, 900], lasthit: { falseStarts: 0, times: [250], medianMs: 250, cs: 1, lost: 6 } }).code, "lost");
+    eq(coachTip({ ...base, scores: [400, 900, 900], lasthit: { falseStarts: 0, times: [450, 460], medianMs: 455, cs: 2, lost: 0 } }).code, "slow");
     eq(coachTip({ ...base, scores: [900, 400, 900], flick: { ...base.flick, allyHits: 2 } }).code, "ally");
     eq(coachTip({ ...base, scores: [900, 400, 900], flick: { ...base.flick, missOffsets: [[1, 0.1], [0.8, 0], [1.2, -0.2]] } }).code, "right");
     eq(coachTip({ ...base, scores: [900, 400, 900], flick: { ...base.flick, missOffsets: [[0, -1], [0.1, -0.9], [0, -1.3]] } }).code, "high");
     eq(coachTip({ ...base, scores: [900, 900, 300], track: { totalMs: 20000, behindMs: 8000, aheadMs: 1000 } }).code, "trail");
     eq(coachTip({ ...base, scores: [900, 900, 300], track: { totalMs: 20000, behindMs: 1000, aheadMs: 5000 } }).code, "over");
     // weakest stage has nothing specific to say: fall through to the next one
-    eq(coachTip({ ...base, scores: [900, 900, 300], reaction: { falseStarts: 0, times: [230, 240, 520], medianMs: 240 } }).code, "uneven");
+    eq(coachTip({ ...base, scores: [300, 400, 900], flick: { ...base.flick, allyHits: 3 } }).code, "ally");
   }],
 
   ["coach: every tip has wording, and links carry it safely", () => {
@@ -579,7 +619,7 @@ tests.push(
       const ally = simulate(toLinear(COLORS.sky), m);
       const bg = simulate(toLinear(COLORS.ink), m);
       ok(deltaE(enemy, ally) >= 40, `${name}: enemy vs ally ΔE ${deltaE(enemy, ally).toFixed(1)}`);
-      ok(contrast(enemy, bg) >= 3, `${name}: reaction flash / enemy vs background ${contrast(enemy, bg).toFixed(2)}:1`);
+      ok(contrast(enemy, bg) >= 3, `${name}: enemy vs background ${contrast(enemy, bg).toFixed(2)}:1`);
       ok(contrast(ally, bg) >= 3, `${name}: ally vs background ${contrast(ally, bg).toFixed(2)}:1`);
     }
   }],
@@ -593,5 +633,38 @@ tests.push(
     fx.confetti(800, 100, ["#fff"]);
     eq(fx.liveCount(), 10 + 20);
   }],
-);
 
+  ["event: settings survive a reload and team names are cleaned for a public screen", () => {
+    const kv = new MemoryKV();
+    eq(JSON.stringify(loadEvent(kv)), JSON.stringify({ proArmed: false, teamsOn: false, teams: ["SKY", "STORM"] }));
+    saveEvent(kv, { proArmed: true, teamsOn: true, teams: ["C9", "TSM"] });
+    eq(loadEvent(kv).teams.join(","), "C9,TSM");
+    ok(loadEvent(kv).proArmed && loadEvent(kv).teamsOn, "both modes kept");
+    eq(cleanTeamName("<b>Team Liquid!!</b>", "A"), "BTEAM LIQUID");
+    eq(cleanTeamName("   ", "SKY"), "SKY");
+    kv.setItem(EVENT_KEY, "{broken");
+    eq(loadEvent(kv).teamsOn, false, "corrupted settings fall back to off");
+  }],
+
+  ["event: pro stats count only fans, and team averages leave out the pro and the undecided", () => {
+    const e = (/** @type {number} */ total, /** @type {any} */ extra = {}) => ({ id: String(total), initials: "AAA", total, ts: total, ...extra });
+    eq(proStats([e(1000), e(1200)]), null, "no pro yet");
+    const today = [e(2000, { pro: true }), e(1500, { team: 0 }), e(2100, { team: 0 }), e(2500, { team: 1 }), e(900)];
+    const ps = /** @type {any} */ (proStats(today));
+    eq(ps.pro.total, 2000);
+    eq(ps.fans, 4);
+    eq(ps.beaten, 2);
+    const ts = teamStats(today);
+    eq(JSON.stringify(ts), JSON.stringify([{ count: 2, avg: 1800, best: 2100 }, { count: 1, avg: 2500, best: 2500 }]));
+    eq(teamLeader(ts), null, "no leader until 3 a side");
+    eq(teamLeader([{ count: 3, avg: 1800 }, { count: 4, avg: 1700 }]), 0);
+  }],
+
+  ["leaderboard keeps the pro flag and team pick", () => {
+    const lb = new Leaderboard(new MemoryKV());
+    lb.add({ initials: "PRO", total: 2600, rank: "ORBIT", reactionMs: 200, accuracy: 0.9, trackRatio: 0.8, pro: true });
+    lb.add({ initials: "FAN", total: 1800, rank: "NIMBUS", reactionMs: 300, accuracy: 0.7, trackRatio: 0.5, team: 1 });
+    eq(lb.today()[0].pro, true);
+    eq(lb.today()[1].team, 1);
+  }],
+);

@@ -1,12 +1,12 @@
 // @ts-check
 import { mulberry32 } from "./rng.js";
-import { ReactionStage } from "./stages/reaction.js";
+import { LastHitStage } from "./stages/lasthit.js";
 import { FlickStage } from "./stages/flick.js";
 import { TrackStage } from "./stages/track.js";
 import { rankFor } from "./scoring.js";
 import { stageSeed } from "./course.js";
 
-export const STAGES = [ReactionStage, FlickStage, TrackStage];
+export const STAGES = [LastHitStage, FlickStage, TrackStage];
 /** How long the "next stage" card shows before play starts (ms). */
 export const INTRO_MS = 2200;
 
@@ -17,7 +17,7 @@ export const INTRO_MS = 2200;
 export class Session {
   /**
    * @param {{ now: number, w: number, h: number, seed?: number, hard?: boolean, daily?: boolean,
-   *   durations?: { flick?: number, track?: number }, trials?: number }} o
+   *   durations?: { lasthit?: number, flick?: number, track?: number } }} o
    */
   constructor(o) {
     this.seed = o.seed ?? Math.floor(Math.random() * 2 ** 31);
@@ -27,7 +27,6 @@ export class Session {
     this.h = o.h;
     this.hard = !!o.hard;
     this.durations = o.durations ?? {};
-    this.trials = o.trials;
     this.index = 0;
     /** @type {"intro" | "play" | "finished"} */
     this.phase = "intro";
@@ -56,7 +55,7 @@ export class Session {
   makeStage(now) {
     const C = this.StageClass;
     const base = { rng: mulberry32(stageSeed(this.seed, this.index)), now, w: this.w, h: this.h, hard: this.hard };
-    if (C === ReactionStage) return new ReactionStage({ ...base, trials: this.trials });
+    if (C === LastHitStage) return new LastHitStage({ ...base, durationMs: this.durations.lasthit });
     if (C === FlickStage) return new FlickStage({ ...base, durationMs: this.durations.flick });
     return new TrackStage({ ...base, durationMs: this.durations.track });
   }
@@ -105,8 +104,9 @@ export class Session {
   }
 
   /**
-   * @typedef {{ total: number, rank: string, blurb: string, reaction: any, flick: any, track: any,
-   *   scores: number[], reactionMs: number, accuracy: number, trackRatio: number, seed: number }} Summary
+   * @typedef {{ total: number, rank: string, blurb: string, lasthit: any, flick: any, track: any,
+   *   scores: number[], reactionMs: number, cs: number, accuracy: number, trackRatio: number, seed: number }} Summary
+   * reactionMs: median time from a drone's bar turning gold to the last hit.
    * @returns {Summary}
    */
   summary() {
@@ -117,11 +117,12 @@ export class Session {
       total,
       rank: rank.name,
       blurb: rank.blurb,
-      reaction: r,
+      lasthit: r,
       flick: f,
       track: t,
       scores: [r?.score ?? 0, f?.score ?? 0, t?.score ?? 0],
-      reactionMs: r?.medianMs ?? 0,
+      reactionMs: Number.isFinite(r?.medianMs) ? r.medianMs : 0,
+      cs: r?.cs ?? 0,
       accuracy: f?.accuracy ?? 0,
       trackRatio: t?.ratio ?? 0,
       seed: this.seed,

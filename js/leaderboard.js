@@ -4,7 +4,9 @@
  * so it keeps working with no Wi-Fi.
  *
  * @typedef {{ id: string, initials: string, total: number, reactionMs: number,
- *   accuracy: number, trackRatio: number, rank: string, ts: number, day: string, scores?: number[] }} Entry
+ *   accuracy: number, trackRatio: number, rank: string, ts: number, day: string, scores?: number[],
+ *   pro?: boolean, team?: number }} Entry
+ * pro: played by the guest pro in Beat the Pro mode. team: 0 or 1 in a team battle.
  * @typedef {{ getItem(k: string): string | null, setItem(k: string, v: string): void, removeItem(k: string): void }} KV
  */
 
@@ -106,7 +108,7 @@ export class Leaderboard {
   }
 
   toCSV() {
-    const head = "day,time,initials,total,rank,reaction_ms,accuracy,track_ratio,reaction_score,flick_score,track_score";
+    const head = "day,time,initials,total,rank,lasthit_ms,accuracy,track_ratio,lasthit_score,flick_score,track_score";
     const rows = this.all().map((e) =>
       [e.day, new Date(e.ts).toISOString(), e.initials, e.total, e.rank, e.reactionMs,
         e.accuracy.toFixed(3), e.trackRatio.toFixed(3), ...(e.scores ?? ["", "", ""])].join(","));

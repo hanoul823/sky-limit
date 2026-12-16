@@ -24,6 +24,16 @@
     .flash { animation: flash 1.2s ease-out; }
     @keyframes flash { from { background: rgba(124,242,198,0.35); } to { background: transparent; } }
     .stat { font-size: 46px; font-weight: 900; }
+    .panel.event { margin-top: clamp(12px, 2.5vh, 28px); }
+    #alltime-panel.hidden + .panel.event:not(.hidden), #alltime-panel.hidden + .hidden + .panel.event:not(.hidden) { margin-top: 0; }
+    .ini { white-space: nowrap; }
+    .pro-line { font-size: clamp(22px, 3.2vh, 34px); font-weight: 900; }
+    .pro-tag { background: #FFD36B; color: var(--ink-deep, #0B1428); border-radius: 6px; padding: 2px 8px; font-size: 0.6em; letter-spacing: 0.1em; vertical-align: middle; }
+    .team-row { display: grid; grid-template-columns: 7.5em 1fr 3.2em; gap: 12px; align-items: center; font-weight: 800; font-size: clamp(16px, 2.2vh, 22px); margin: 6px 0; }
+    .team-row b { text-align: right; }
+    .tbar { height: 14px; background: rgba(255,255,255,0.12); border-radius: 8px; overflow: hidden; }
+    .tbar div { height: 100%; width: 0; background: var(--coral, #FF6B5B); transition: width 0.4s ease; }
+    .tbar div.b { background: var(--sky, #8EC5FF); }
     .rec { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
       background: rgba(11,20,40,0.82); z-index: 10; overflow: hidden; }
     .rec .big { font-size: clamp(48px, 8vw, 120px); font-weight: 900; color: #ffd36b; letter-spacing: 0.04em;
@@ -65,11 +75,22 @@
         <div id="latest"></div>
       </section>
       <div>
-        <section class="panel">
+        <section class="panel" id="alltime-panel">
           <h2>ALL-TIME BEST</h2>
           <ol id="alltime"></ol>
         </section>
-        <section class="panel" style="margin-top: 28px">
+        <section class="panel event first hidden" id="pro-panel">
+          <h2>BEAT THE PRO</h2>
+          <div class="pro-line"><span class="pro-tag">PRO</span> <span id="pro-who"></span></div>
+          <div class="muted" id="pro-beaten"></div>
+        </section>
+        <section class="panel event hidden" id="team-panel">
+          <h2>TEAM BATTLE · AVERAGE</h2>
+          <div class="team-row"><span id="team-0-name"></span><div class="tbar"><div id="team-0-bar"></div></div><b id="team-0-avg"></b></div>
+          <div class="team-row"><span id="team-1-name"></span><div class="tbar"><div id="team-1-bar" class="b"></div></div><b id="team-1-avg"></b></div>
+          <div class="muted" id="team-note"></div>
+        </section>
+        <section class="panel event">
           <h2>RUNS TODAY</h2>
           <div class="stat" id="count">0</div>
           <div class="muted" id="avg"></div>
@@ -83,6 +104,7 @@
     import { Leaderboard, defaultStorage } from "./js/leaderboard.js";
     import { createBus } from "./js/bus.js";
     import { setupOffline } from "./js/offline.js";
+    import { loadEvent, proStats, teamStats, teamLeader } from "./js/event.js";
 
     const board = new Leaderboard(defaultStorage());
     const el = (id) => document.getElementById(id);
@@ -103,6 +125,7 @@
         const ini = document.createElement("span"); ini.className = "ini"; ini.textContent = e.initials;
         const pts = document.createElement("span"); pts.className = "pts"; pts.textContent = e.total;
         if (e.id === list[0].id && ol.id === "today") ini.textContent = "♛ " + e.initials;
+        if (e.pro) { const tag = document.createElement("span"); tag.className = "pro-tag"; tag.textContent = "PRO"; ini.append(" ", tag); }
         li.append(ini, pts);
         ol.appendChild(li);
       }
@@ -116,9 +139,36 @@
       el("avg").textContent = today.length
         ? `Average score ${Math.round(today.reduce((a, e) => a + e.total, 0) / today.length)}`
         : "";
+      renderEvent(today);
       if (highlightId) {
         const e = today.find((x) => x.id === highlightId);
         if (e) el("latest").textContent = `New run: ${e.initials} scored ${e.total} (${e.rank})`;
+      }
+    }
+
+    function renderEvent(today) {
+      const cfg = loadEvent(localStorage);
+      const ps = proStats(today);
+      el("pro-panel").classList.toggle("hidden", !ps);
+      if (ps) {
+        el("pro-who").textContent = `${ps.pro.initials} · ${ps.pro.total}`;
+        el("pro-beaten").textContent = ps.fans ? `${ps.beaten} of ${ps.fans} fans beat the pro today` : "Fans race the pro's ghost. Who beats it first?";
+      }
+      el("team-panel").classList.toggle("hidden", !cfg.teamsOn);
+      // On an event day the event panels take the all-time slot, so everything fits one screen.
+      el("alltime-panel").classList.toggle("hidden", !!ps || cfg.teamsOn);
+      if (cfg.teamsOn) {
+        const ts = teamStats(today);
+        const top = Math.max(1, ts[0].avg, ts[1].avg);
+        [0, 1].forEach((i) => {
+          el(`team-${i}-name`).textContent = cfg.teams[i];
+          el(`team-${i}-avg`).textContent = ts[i].count ? String(ts[i].avg) : "–";
+          el(`team-${i}-bar`).style.width = `${Math.round((100 * ts[i].avg) / top)}%`;
+        });
+        const lead = teamLeader(ts);
+        el("team-note").textContent = lead === null
+          ? `${ts[0].count} vs ${ts[1].count} players · 3 a side to call a leader`
+          : `${cfg.teams[lead]} lead · ${ts[0].count} vs ${ts[1].count} players`;
       }
     }
 
@@ -160,7 +210,7 @@
     function showLive(m) {
       liveAt = Date.now();
       endUntil = 0;
-      el("live-tag").textContent = m.demo ? "DEMO RUN" : "NOW PLAYING";
+      el("live-tag").textContent = m.demo ? "DEMO RUN" : m.pro ? "PRO RUN" : "NOW PLAYING";
       el("live-tag").className = "tag";
       el("live").classList.remove("idle");
       el("live-stage").textContent = `${m.stage} · ${m.step}/${m.of}`;
