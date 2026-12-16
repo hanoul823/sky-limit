@@ -138,16 +138,26 @@ export function drawGlider(g, x, y, r, angle, locked) {
 export function drawDrone(g, x, y, r, hp, notch, open, left, early, lost) {
   g.save();
   g.translate(x, y);
+  // dark backing so the drone and its bar read the same over clouds and open sky
+  if (!lost) {
+    const halo = g.createRadialGradient(0, -r * 0.2, r * 0.5, 0, -r * 0.2, r * 1.9);
+    halo.addColorStop(0, "rgba(8,13,30,0.7)");
+    halo.addColorStop(1, "rgba(8,13,30,0)");
+    g.fillStyle = halo;
+    g.beginPath();
+    g.arc(0, -r * 0.2, r * 1.9, 0, Math.PI * 2);
+    g.fill();
+  }
   // wings
-  g.fillStyle = lost ? "rgba(255,255,255,0.25)" : "#5B4B8A";
+  g.fillStyle = lost ? "rgba(255,255,255,0.25)" : "#8A78C8";
   g.beginPath();
   g.moveTo(-r * 1.25, -r * 0.1); g.lineTo(-r * 0.4, -r * 0.45); g.lineTo(-r * 0.4, r * 0.3); g.closePath();
   g.moveTo(r * 1.25, -r * 0.1); g.lineTo(r * 0.4, -r * 0.45); g.lineTo(r * 0.4, r * 0.3); g.closePath();
   g.fill();
   // body
-  g.fillStyle = lost ? "rgba(255,255,255,0.3)" : "#3A2F63";
-  g.strokeStyle = open ? GOLD : "rgba(255,255,255,0.55)";
-  g.lineWidth = open ? 4 : 2;
+  g.fillStyle = lost ? "rgba(255,255,255,0.3)" : "#43367A";
+  g.strokeStyle = open ? GOLD : "rgba(255,255,255,0.8)";
+  g.lineWidth = open ? 4 : 2.5;
   g.beginPath();
   g.arc(0, 0, r * 0.7, 0, Math.PI * 2);
   g.fill();

@@ -115,7 +115,11 @@
       <button id="op-motion">Motion: full</button>
       <button id="op-pro">Pro run: off</button>
       <button id="op-teams">Team battle: off</button>
-      <button id="op-team-names">Rename teams</button>
+      <label class="op-teams">Teams
+        <input id="op-team-0" maxlength="12" autocomplete="off" spellcheck="false" aria-label="First team name">
+        <span>vs</span>
+        <input id="op-team-1" maxlength="12" autocomplete="off" spellcheck="false" aria-label="Second team name">
+      </label>
       <button id="op-csv">Export scores (CSV)</button>
       <button id="op-clear" class="danger">Clear today's scores</button>
       <button id="op-close" class="cta">Close</button>

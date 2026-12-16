@@ -29,11 +29,15 @@
     .ini { white-space: nowrap; }
     .pro-line { font-size: clamp(22px, 3.2vh, 34px); font-weight: 900; }
     .pro-tag { background: #FFD36B; color: var(--ink-deep, #0B1428); border-radius: 6px; padding: 2px 8px; font-size: 0.6em; letter-spacing: 0.1em; vertical-align: middle; }
-    .team-row { display: grid; grid-template-columns: 7.5em 1fr 3.2em; gap: 12px; align-items: center; font-weight: 800; font-size: clamp(16px, 2.2vh, 22px); margin: 6px 0; }
-    .team-row b { text-align: right; }
-    .tbar { height: 14px; background: rgba(255,255,255,0.12); border-radius: 8px; overflow: hidden; }
-    .tbar div { height: 100%; width: 0; background: var(--coral, #FF6B5B); transition: width 0.4s ease; }
-    .tbar div.b { background: var(--sky, #8EC5FF); }
+    .tug-names { display: flex; justify-content: space-between; font-weight: 900; font-size: clamp(18px, 2.6vh, 26px); letter-spacing: 0.06em; }
+    .tug-names .a { color: var(--coral, #FF6B5B); }
+    .tug-names .b { color: var(--sky, #8EC5FF); }
+    .tug-names b { font-size: 1.25em; }
+    .tug { position: relative; display: flex; height: 22px; border-radius: 11px; overflow: hidden; margin: 8px 0; }
+    .tug div { height: 100%; transition: width 0.6s ease; }
+    .tug #tug-a { width: 50%; background: var(--coral, #FF6B5B); }
+    .tug #tug-b { flex: 1; background: var(--sky, #8EC5FF); }
+    .tug i { position: absolute; left: 50%; top: -2px; bottom: -2px; width: 3px; margin-left: -1.5px; background: var(--ink-deep, #0B1428); }
     .rec { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
       background: rgba(11,20,40,0.82); z-index: 10; overflow: hidden; }
     .rec .big { font-size: clamp(48px, 8vw, 120px); font-weight: 900; color: #ffd36b; letter-spacing: 0.04em;
@@ -86,8 +90,9 @@
         </section>
         <section class="panel event hidden" id="team-panel">
           <h2>TEAM BATTLE · AVERAGE</h2>
-          <div class="team-row"><span id="team-0-name"></span><div class="tbar"><div id="team-0-bar"></div></div><b id="team-0-avg"></b></div>
-          <div class="team-row"><span id="team-1-name"></span><div class="tbar"><div id="team-1-bar" class="b"></div></div><b id="team-1-avg"></b></div>
+          <div class="tug-names"><span class="a" id="team-0-name"></span><span class="b" id="team-1-name"></span></div>
+          <div class="tug" aria-hidden="true"><div id="tug-a"></div><div id="tug-b"></div><i></i></div>
+          <div class="tug-names"><b class="a" id="team-0-avg"></b><b class="b" id="team-1-avg"></b></div>
           <div class="muted" id="team-note"></div>
         </section>
         <section class="panel event">
@@ -104,7 +109,7 @@
     import { Leaderboard, defaultStorage } from "./js/leaderboard.js";
     import { createBus } from "./js/bus.js";
     import { setupOffline } from "./js/offline.js";
-    import { loadEvent, proStats, teamStats, teamLeader } from "./js/event.js";
+    import { loadEvent, proStats, teamStats, teamLeader, teamSplit } from "./js/event.js";
 
     const board = new Leaderboard(defaultStorage());
     const el = (id) => document.getElementById(id);
@@ -159,12 +164,11 @@
       el("alltime-panel").classList.toggle("hidden", !!ps || cfg.teamsOn);
       if (cfg.teamsOn) {
         const ts = teamStats(today);
-        const top = Math.max(1, ts[0].avg, ts[1].avg);
         [0, 1].forEach((i) => {
           el(`team-${i}-name`).textContent = cfg.teams[i];
           el(`team-${i}-avg`).textContent = ts[i].count ? String(ts[i].avg) : "–";
-          el(`team-${i}-bar`).style.width = `${Math.round((100 * ts[i].avg) / top)}%`;
         });
+        el("tug-a").style.width = `${teamSplit(ts)}%`;
         const lead = teamLeader(ts);
         el("team-note").textContent = lead === null
           ? `${ts[0].count} vs ${ts[1].count} players · 3 a side to call a leader`

@@ -414,7 +414,7 @@ tests.push(
 // ---------- today's course, ghost race, coaching, booth health, color vision ----------
 import { daySeed, stageSeed } from "../js/course.js";
 import { GhostRecorder, GhostStore, ghostPos, ghostHitsBy, GHOST_KEY, PRO_GHOST_KEY } from "../js/ghost.js";
-import { loadEvent, saveEvent, cleanTeamName, proStats, teamStats, teamLeader, EVENT_KEY } from "../js/event.js";
+import { loadEvent, saveEvent, cleanTeamName, proStats, teamStats, teamLeader, teamSplit, proName, EVENT_KEY } from "../js/event.js";
 import { coachTip, tipText, parseTip, TIPS } from "../js/coach.js";
 import { Health, healthLine } from "../js/health.js";
 import { COLORS } from "../js/draw.js";
@@ -666,5 +666,29 @@ tests.push(
     lb.add({ initials: "FAN", total: 1800, rank: "NIMBUS", reactionMs: 300, accuracy: 0.7, trackRatio: 0.5, team: 1 });
     eq(lb.today()[0].pro, true);
     eq(lb.today()[1].team, 1);
+  }],
+
+  ["event: the tug-of-war bar shows small gaps, and the pro is never named twice", () => {
+    eq(teamSplit([{ count: 0, avg: 0 }, { count: 3, avg: 2000 }]), 50, "even until both sides have played");
+    eq(teamSplit([{ count: 3, avg: 2490 }, { count: 3, avg: 2465 }]), 53, "a 25-point lead still moves the bar");
+    eq(teamSplit([{ count: 3, avg: 1000 }, { count: 3, avg: 2900 }]), 10, "never fully off the bar");
+    eq(proName("PRO"), "PRO");
+    eq(proName("ACE"), "PRO ACE");
+  }],
+
+  ["hard mode: smaller drones and shorter windows, and a full hard run still finishes in under 3 minutes", () => {
+    const normal = new LastHitStage({ rng: mulberry32(9), now: 0, w: 1280, h: 800 });
+    const hard = new LastHitStage({ rng: mulberry32(9), now: 0, w: 1280, h: 800, hard: true });
+    ok(hard.radius() < normal.radius(), "smaller drones");
+    const win = (/** @type {LastHitStage} */ st) => st.drones.reduce((a, d) => a + d.closeAt - d.openAt, 0) / st.drones.length;
+    ok(win(hard) < win(normal), "shorter gold windows");
+    const s = new Session({ now: 0, w: 1280, h: 800, seed: 5, hard: true });
+    const b = new Bot(mulberry32(3), 0.6);
+    let t = 0;
+    for (; s.phase !== "finished" && t < 300000; t += 16) { b.step(s, t, 16); s.update(t); }
+    eq(s.phase, "finished");
+    ok(t < 180000, `run took ${t} ms`);
+    const sum = s.summary();
+    ok(sum.total > 0 && sum.total <= 3000 && sum.cs > 0, `hard total ${sum.total}, ${sum.cs} CS`);
   }],
 );

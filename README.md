@@ -49,7 +49,7 @@ The run holding today's #1 spot is kept as a ghost. While you play, a chip at th
 Both are switched on from the operator menu (Ctrl+Shift+O) and stay on until staff switch them off.
 
 - **Beat the Pro.** Staff press *Pro run* before a guest pro, a caster or a staff member plays. That one run is saved with a PRO badge, and every fan after it races the pro's ghost instead of the day's leader. The result screen says how far you were from the pro or that you beat them, beating the pro sets off the confetti, and the second screen counts how many fans have beaten the pro today.
-- **Team battle.** Two buttons under the initials let each player pick a side (team names are set in the operator menu, up to 12 letters). The second screen shows each team's average score and player count, and names the leading team once both sides have at least three players. Players who skip the pick still go on the leaderboard.
+- **Team battle.** Two buttons under the initials let each player pick a side (staff type the team names in the operator menu, up to 12 letters). The second screen shows a tug-of-war bar between the two team averages, which moves visibly even when they are only a few dozen points apart, and names the leading team once both sides have at least three players. Players who skip the pick still go on the leaderboard.
 
 ## Coaching
 
@@ -104,7 +104,7 @@ On a Windows booth PC, double-click `booth/launch-booth.bat` instead. It needs n
 
 ## Tests
 
-Open http://localhost:8766/tests/ in a browser. It runs 50 unit tests and a soak test that plays 1,000 complete runs with a simulated player. The unit tests cover scoring, initials, the leaderboard, each stage, the full session and QR encoding. They also cover the skill profile, the effects pool, pointer lock, last-hit timing, today's course, event modes, ghost record and replay, coaching, booth health, color vision and reduced motion.
+Open http://localhost:8766/tests/ in a browser. It runs 52 unit tests and a soak test that plays 1,000 complete runs with a simulated player. The unit tests cover scoring, initials, the leaderboard, each stage, the full session and QR encoding. They also cover the skill profile, the effects pool, pointer lock, last-hit timing, today's course, event modes, ghost record and replay, coaching, booth health, color vision and reduced motion.
 
 From a terminal, `node tools/ci-test.mjs` (Node 22 or later) runs the same page in headless Chrome and exits with an error if any test or soak run fails. GitHub Actions runs it on every push (`.github/workflows/tests.yml`) and posts the counts in the run summary. It needs no npm packages.
 

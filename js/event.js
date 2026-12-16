@@ -90,3 +90,25 @@ export function teamLeader(stats) {
   if (stats[0].count < 3 || stats[1].count < 3 || stats[0].avg === stats[1].avg) return null;
   return stats[0].avg > stats[1].avg ? 0 : 1;
 }
+
+/** A gap of this many points in team averages pushes the tug-of-war bar most of the way. */
+export const TEAM_SWING_POINTS = 400;
+
+/**
+ * Where the tug-of-war bar splits, as the first team's share in percent (10–90).
+ * Averages sit close together, so the split shows the gap in points, not the ratio of the two.
+ * @param {{ count: number, avg: number }[]} stats
+ */
+export function teamSplit(stats) {
+  if (!stats[0].count || !stats[1].count) return 50;
+  const swing = ((stats[0].avg - stats[1].avg) / TEAM_SWING_POINTS) * 50;
+  return Math.round(50 + Math.max(-40, Math.min(40, swing)));
+}
+
+/**
+ * How the guest pro is named on screen. Initials that already read PRO are not doubled.
+ * @param {string} initials
+ */
+export function proName(initials) {
+  return initials === "PRO" ? "PRO" : `PRO ${initials}`;
+}

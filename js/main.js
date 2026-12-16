@@ -15,7 +15,7 @@ import { applyMovement, pointerLock } from "./input.js";
 import { setupOffline } from "./offline.js";
 import { daySeed } from "./course.js";
 import { GhostRecorder, GhostStore, ghostPos, ghostHitsBy, PRO_GHOST_KEY } from "./ghost.js";
-import { loadEvent, saveEvent, proStats, teamStats, cleanTeamName } from "./event.js";
+import { loadEvent, saveEvent, proStats, teamStats, cleanTeamName, proName } from "./event.js";
 import { coachTip, tipText } from "./coach.js";
 import { Health, healthLine } from "./health.js";
 import { cardBase } from "./config.js";
@@ -281,7 +281,7 @@ function showResult(sum, isDemo) {
   });
   const pl = placeAmong(sum.total, others);
   const ps = proStats(todays);
-  const proLine = !ps || proRun ? "" : sum.total > ps.pro.total ? ` · You beat PRO ${ps.pro.initials}!` : ` · ${ps.pro.total - sum.total} short of PRO ${ps.pro.initials}`;
+  const proLine = !ps || proRun ? "" : sum.total > ps.pro.total ? ` · You beat ${proName(ps.pro.initials)}!` : ` · ${ps.pro.total - sum.total} short of ${proName(ps.pro.initials)}`;
   el("res-beat").textContent = isDemo
     ? "DEMO RUN · Click to play"
     : (pl.of > 1 ? placeText(pl.place, pl.of, "today") : "First run of the day. Set the bar!") + proLine;
@@ -574,7 +574,11 @@ function refreshOperator() {
   el("op-course").textContent = `Course: ${settings.daily ? "same for everyone today" : "random each run"}`;
   el("op-motion").textContent = `Motion: ${settings.calm ? "reduced" : "full"}`;
   el("op-pro").textContent = `Pro run: ${eventCfg.proArmed ? "the next run is the pro's" : "off"}`;
-  el("op-teams").textContent = `Team battle: ${eventCfg.teamsOn ? `${eventCfg.teams[0]} vs ${eventCfg.teams[1]}` : "off"}`;
+  el("op-teams").textContent = `Team battle: ${eventCfg.teamsOn ? "on" : "off"}`;
+  [0, 1].forEach((i) => {
+    const input = /** @type {HTMLInputElement} */ (el(`op-team-${i}`));
+    input.value = eventCfg.teams[i];
+  });
   el("op-health").textContent = healthLine(health.snapshot(performance.now()));
   el("op-stats").textContent = `Runs today: ${board.today().length} · all time: ${board.all().length} · card link: ${cardBase()}`;
 }
@@ -600,13 +604,16 @@ function updateEvent(patch) {
 }
 el("op-pro").onclick = () => updateEvent({ proArmed: !eventCfg.proArmed });
 el("op-teams").onclick = () => updateEvent({ teamsOn: !eventCfg.teamsOn });
-el("op-team-names").onclick = () => {
-  const a = prompt("First team name (up to 12 letters)", eventCfg.teams[0]);
-  if (a === null) return;
-  const b = prompt("Second team name (up to 12 letters)", eventCfg.teams[1]);
-  if (b === null) return;
-  updateEvent({ teams: [cleanTeamName(a, eventCfg.teams[0]), cleanTeamName(b, eventCfg.teams[1])] });
-};
+/** Team name fields: cleaned to what the public screen allows when staff leave the field. */
+[0, 1].forEach((i) => {
+  const input = /** @type {HTMLInputElement} */ (el(`op-team-${i}`));
+  input.addEventListener("change", () => {
+    const teams = /** @type {[string, string]} */ ([...eventCfg.teams]);
+    teams[i] = cleanTeamName(input.value, eventCfg.teams[i]);
+    updateEvent({ teams });
+  });
+  input.addEventListener("keydown", (ev) => ev.stopPropagation()); // typing a name is not a game key
+});
 el("op-csv").onclick = () => {
   const blob = new Blob([board.toCSV()], { type: "text/csv" });
   const a = document.createElement("a");
@@ -740,7 +747,7 @@ function raceGhost(now, dt) {
     else recorder.sample(now - st.start, pointer.x, pointer.y, W, H);
   }
   if (!ghost) return;
-  const who = racingPro ? `PRO ${ghost.initials}` : ghost.initials;
+  const who = racingPro ? proName(ghost.initials) : ghost.initials;
   if (st instanceof LastHitStage) {
     setHudBest(`${who} ${ghostHitsBy(ghost.lastHits, now - st.start)} CS  ·  YOU ${st.cs}`);
   } else if (st instanceof FlickStage) {
@@ -775,7 +782,7 @@ function postLive(now) {
     type: "live", demo: !!bot, stage: C.title, step: Math.min(session.index + 1, STAGES.length), of: STAGES.length,
     progress: session.progress(), running: Math.round(done.reduce((a, b) => a + b, 0) + partial),
     pace: pace ? pace.rank : null, players: today.totals.length,
-    racing: ghost ? `${racingPro ? "PRO " : ""}${ghost.initials} · ${ghost.total}` : null,
+    racing: ghost ? `${racingPro ? proName(ghost.initials) : ghost.initials} · ${ghost.total}` : null,
     pro: proRun,
   });
 }
