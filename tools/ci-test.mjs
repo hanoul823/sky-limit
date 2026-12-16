@@ -10,6 +10,10 @@ import { readFile, mkdtemp, rm, access } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import process from "node:process";
+
+/** @typedef {{ type: string, url: string, webSocketDebuggerUrl: string }} DevToolsTarget */
+/** @typedef {{ id?: number, result?: any, method?: string, params?: { exceptionDetails?: { text: string, exception?: { description?: string } }, entry?: { level: string, text: string, url?: string } } }} CdpMessage */
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const SOAK = Number(process.argv[2] ?? 1000);
@@ -59,9 +63,13 @@ try {
     const text = await readFile(join(profile, "DevToolsActivePort"), "utf8").catch(() => "");
     return text.split("\n")[0].trim() || null;
   }, 30000, "browser did not start");
+  /** @type {DevToolsTarget} */
   const target = await waitFor(async () => {
-    const list = await fetch(`http://127.0.0.1:${devPort}/json/list`).then((r) => r.json()).catch(() => []);
-    return list.find((/** @type {any} */ t) => t.type === "page" && t.url.startsWith(url.split("?")[0])) ?? null;
+    const res = await fetch(`http://127.0.0.1:${devPort}/json/list`).catch(() => null);
+    const list = res ? /** @type {DevToolsTarget[]} */ (await res.json()) : [];
+    const page = url.split("?")[0];
+    for (const t of list) if (t.type === "page" && t.url.startsWith(page)) return t;
+    return null;
   }, 30000, "test page did not open");
 
   const ws = new WebSocket(target.webSocketDebuggerUrl);
@@ -72,10 +80,13 @@ try {
   const pageErrors = [];
   let id = 0;
   ws.onmessage = (ev) => {
+    /** @type {CdpMessage} */
     const msg = JSON.parse(String(ev.data));
     if (msg.id && pending.has(msg.id)) { pending.get(msg.id)?.(msg.result); pending.delete(msg.id); }
-    if (msg.method === "Runtime.exceptionThrown") pageErrors.push(msg.params.exceptionDetails.exception?.description ?? msg.params.exceptionDetails.text);
-    if (msg.method === "Log.entryAdded" && msg.params.entry.level === "error") pageErrors.push(`${msg.params.entry.text} ${msg.params.entry.url ?? ""}`);
+    const details = msg.params?.exceptionDetails;
+    if (msg.method === "Runtime.exceptionThrown" && details) pageErrors.push(details.exception?.description ?? details.text);
+    const entry = msg.params?.entry;
+    if (msg.method === "Log.entryAdded" && entry?.level === "error") pageErrors.push(`${entry.text} ${entry.url ?? ""}`);
   };
   const send = (/** @type {string} */ method, params = {}) =>
     new Promise((ok) => { const n = ++id; pending.set(n, ok); ws.send(JSON.stringify({ id: n, method, params })); });

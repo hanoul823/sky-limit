@@ -1,6 +1,6 @@
 # SKY LIMIT — Reflex Lab
 
-A 90-second aim and reflex test built for esports event booths. One mouse, three short stages, and a ranked result card that compares you with everyone who played that day.
+An aim and reflex test for esports event booths that takes about 80 seconds. You play three short stages with one mouse and get a ranked result card that compares you with everyone who played that day.
 
 ## The run
 
@@ -29,7 +29,7 @@ After you save, a QR code links to `card.html`, which redraws the card on your p
 ## Booth features
 
 - **Live view on the second screen.** While someone plays, the leaderboard screen shows their stage, progress, running score, where that pace would place them today and whose ghost they are racing, so the queue has something to watch.
-- **One-click start.** Double-click `booth/launch-booth.bat`. It serves the game from the booth PC itself (PowerShell, no install, no admin rights) and opens it full screen in Edge or Chrome. On the first click the leaderboard opens on the second screen, placed there with the browser's window management permission when it is granted. With one screen it stays closed, and staff can open it from the operator menu as a normal window. The server only answers requests from that PC and only serves files inside the game folder.
+- **One-click start.** Double-click `booth/launch-booth.bat`. It serves the game from the booth PC itself with the PowerShell that ships with Windows, needs no admin rights, and opens the game full screen in Edge or Chrome. On the first click the leaderboard opens on the second screen, placed there with the browser's window management permission when it is granted. With one screen it stays closed, and staff can open it from the operator menu as a normal window. The server only answers requests from that PC and only serves files inside the game folder.
 - **Booth health.** The operator menu shows frame rate, the slowest recent frame, slow-frame count, uptime, runs since launch and memory. `?health=1` keeps that line on screen.
 - **Color vision and motion.** Enemies and allies differ by shape (diamond vs. round) as well as color, and the tests check that the colors stay distinct under simulated protanopia, deuteranopia and tritanopia. `?motion=low`, the operator menu or the system's reduce-motion setting stops the screen shake and pulsing and cuts particles and confetti.
 - **Works offline.** Scores live in the booth PC's browser storage. The hosted build caches every file on first load and plays from that cache while it refreshes in the background, so a dropped venue Wi-Fi does not stop the line. A file is only replaced by a response of the right type, so a Wi-Fi login page can never overwrite the game. Served from localhost, the service worker stays off (`?sw=1` turns it on for testing).
@@ -43,7 +43,17 @@ After you save, a QR code links to `card.html`, which redraws the card on your p
 - **Feedback you can feel.** Hit sparks, screen shake on mistakes, a hit sound that climbs with your streak, and a synthesized background track.
 - **Attract mode.** With demo mode on, a simulated player runs the game after 20 s of no input. Touching the mouse starts a real run.
 
-URL options: `?kiosk=1` goes fullscreen on the first click, `?board=2` opens the leaderboard on the second screen at the first click, `?hard=1` starts in hard mode, `?demo=1` turns on attract mode, `?course=random` turns off today's course, `?motion=low` reduces motion, `?health=1` shows booth health, `?quick=1` shortens the stages for testing.
+URL options:
+
+- `?kiosk=1` goes full screen on the first click.
+- `?board=2` opens the leaderboard on the second screen at the first click.
+- `?hard=1` starts in hard mode.
+- `?demo=1` turns on attract mode.
+- `?course=random` turns off today's course.
+- `?motion=low` reduces motion.
+- `?health=1` shows booth health.
+- `?lock=0` turns off the mouse lock.
+- `?quick=1` shortens the stages for testing.
 
 ## Running it
 
@@ -71,7 +81,7 @@ The JavaScript is plain ES modules with JSDoc types and `// @ts-check`, and `jsc
 WEBSTORM_HOME=/path/to/WebStorm ./tools/inspect.sh
 ```
 
-The first run on this code reported 157 problems. Fixing them took it to 0. Two inspections are off in the project profile, each with the reason written next to it: unused CSS classes (they are added from JavaScript) and unused globals (the test pages use them).
+The first run on this code reported 157 problems. Fixing them took it to 0. Three inspections are off in the project profile, each with the reason written next to it: unused CSS classes (they are added from JavaScript), unused globals (the test pages use them) and GitHub Actions inputs (the IDE can't look them up offline).
 
 ## Code layout
 
@@ -99,7 +109,11 @@ tools/ci-test.mjs   runs the browser tests headless for CI
 tools/inspect.sh    runs WebStorm inspections without opening the IDE
 ```
 
-All art and sound are generated in code. The game uses no third-party assets, logos or music.
+All art and sound are generated in code. The game contains no third-party assets, logos or music.
+
+## How it was built
+
+One person built SKY LIMIT with an AI coding agent. Claude Code (Anthropic) wrote the code, the tests and this README. I chose which features to build and approved each round of changes. WebStorm checked every round: its inspections run headless with the profile committed in `.idea/` (see *Code checks in WebStorm* above). Commits the agent helped write carry a `Co-Authored-By` line.
 
 ## License
 

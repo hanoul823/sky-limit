@@ -5,5 +5,7 @@
     <inspection_tool class="CssUnusedSymbol" enabled="false" level="WARNING" enabled_by_default="false" />
     <!-- window.__skylimit and the storage interface are used by the test pages and automation, not by app code. -->
     <inspection_tool class="JSUnusedGlobalSymbols" enabled="false" level="WARNING" enabled_by_default="false" />
+    <!-- GitHub Actions inputs (setup-node's node-version) can't be looked up when the IDE inspects offline. -->
+    <inspection_tool class="UndefinedParamsPresent" enabled="false" level="WARNING" enabled_by_default="false" />
   </profile>
 </component>
