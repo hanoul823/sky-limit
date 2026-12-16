@@ -1,9 +1,9 @@
 // Offline cache for the hosted build.
 // Cache first, refresh in the background: the booth never waits on the network, and a venue
 // Wi-Fi login page (which answers every request with its own HTML) can never replace a game file.
-const CACHE = "skylimit-v6";
+const CACHE = "skylimit-v7";
 const FILES = [
-  "./", "index.html", "board.html", "card.html", "css/style.css", "manifest.webmanifest", "assets/icon.svg",
+  "./", "index.html", "board.html", "card.html", "css/style.css", "manifest.webmanifest", "assets/icon.svg", "assets/fonts/ChakraPetch-Bold.ttf", "assets/fonts/ChakraPetch-SemiBold.ttf",
   "js/main.js", "js/session.js", "js/scoring.js", "js/leaderboard.js", "js/bus.js", "js/initials.js",
   "js/sky.js", "js/audio.js", "js/music.js", "js/fx.js", "js/bot.js", "js/rng.js", "js/draw.js",
   "js/profile.js", "js/config.js", "js/qr.js", "js/input.js", "js/offline.js", "js/course.js", "js/ghost.js", "js/coach.js", "js/health.js",
@@ -31,6 +31,7 @@ function trustworthy(req, res) {
   if (path.endsWith(".js")) return type.includes("javascript");
   if (path.endsWith(".css")) return type.includes("css");
   if (path.endsWith(".svg")) return type.includes("svg");
+  if (path.endsWith(".ttf")) return type.includes("font") || type.includes("octet-stream");
   if (path.endsWith(".webmanifest") || path.endsWith(".json")) return type.includes("json") || type.includes("manifest");
   return type.includes("text/html");
 }

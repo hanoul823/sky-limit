@@ -1,7 +1,7 @@
 // @ts-check
 import { range } from "../rng.js";
 import { lastHitScore, LAST_HIT_DAMAGE } from "../scoring.js";
-import { drawDrone } from "../draw.js";
+import { drawDrone, DISPLAY } from "../draw.js";
 import { drawLane, drawHoverShadow } from "../arena.js";
 
 /**
@@ -244,7 +244,7 @@ export class LastHitStage {
     if (now - this.lastAt < 650) {
       g.save();
       g.globalAlpha = 1 - (now - this.lastAt) / 650;
-      g.font = `800 34px "Segoe UI", Arial, sans-serif`;
+      g.font = `700 36px ${DISPLAY}`;
       g.textAlign = "center";
       g.fillStyle = "#FFD36B";
       g.fillText(`${this.lastText}  ${this.lastLabel}`, this.w / 2, 170);

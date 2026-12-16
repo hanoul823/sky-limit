@@ -7,5 +7,12 @@
     <inspection_tool class="JSUnusedGlobalSymbols" enabled="false" level="WARNING" enabled_by_default="false" />
     <!-- GitHub Actions inputs (setup-node's node-version) can't be looked up when the IDE inspects offline. -->
     <inspection_tool class="UndefinedParamsPresent" enabled="false" level="WARNING" enabled_by_default="false" />
+    <!-- The font license (assets/fonts/OFL.txt) is quoted word for word and must not be reworded. -->
+    <inspection_tool class="GrazieStyle" enabled="true" level="STYLE_SUGGESTION" enabled_by_default="true">
+      <scope name="Third-party license text" level="STYLE_SUGGESTION" enabled="false" />
+    </inspection_tool>
+    <inspection_tool class="GrazieInspection" enabled="true" level="GRAMMAR_ERROR" enabled_by_default="true">
+      <scope name="Third-party license text" level="GRAMMAR_ERROR" enabled="false" />
+    </inspection_tool>
   </profile>
 </component>

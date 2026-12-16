@@ -150,7 +150,7 @@ tools/screenshots.mjs  plays a demo leaderboard in and captures docs/screenshots
 tools/inspect.sh    runs WebStorm inspections without opening the IDE
 ```
 
-All art and sound are generated in code. The game contains no third-party assets, logos or music.
+All art and sound are generated in code, and the game contains no third-party logos or music. The one third-party asset is the Chakra Petch typeface used for the logo, titles and scores, by The Chakra Petch Project Authors, from Google Fonts. It is bundled in `assets/fonts/` under the SIL Open Font License 1.1 (`assets/fonts/OFL.txt`), so the booth needs no internet connection to show it.
 
 ## How it was built
 

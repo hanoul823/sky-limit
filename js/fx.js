@@ -1,5 +1,5 @@
 // @ts-check
-import { FONT } from "./draw.js";
+import { DISPLAY } from "./draw.js";
 
 /**
  * Hit sparks, confetti, floating text and screen shake.
@@ -148,7 +148,7 @@ export class Fx {
       if (!q.alive) continue;
       const k = q.age / q.life;
       g.globalAlpha = 1 - k * k;
-      g.font = `900 ${q.size * (1 + 0.25 * Math.min(1, k * 6))}px ${FONT}`;
+      g.font = `700 ${q.size * (1 + 0.25 * Math.min(1, k * 6))}px ${DISPLAY}`;
       g.fillStyle = q.color;
       g.shadowColor = "rgba(0,0,0,0.5)";
       g.shadowBlur = 8;

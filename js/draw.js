@@ -16,6 +16,8 @@ export const COLORS = {
 export const GOLD = "#FFD36B";
 
 export const FONT = `"Segoe UI", "Helvetica Neue", Arial, sans-serif`;
+/** Display face for big canvas text (bundled in assets/fonts, SIL OFL). */
+export const DISPLAY = `"Chakra Petch", ${FONT}`;
 
 /**
  * @param {CanvasRenderingContext2D} g
@@ -27,7 +29,7 @@ export const FONT = `"Segoe UI", "Helvetica Neue", Arial, sans-serif`;
  */
 export function drawCenteredText(g, text, x, y, size, color) {
   g.save();
-  g.font = `800 ${size}px ${FONT}`;
+  g.font = `700 ${size}px ${DISPLAY}`;
   g.textAlign = "center";
   g.textBaseline = "middle";
   g.fillStyle = color;
@@ -305,7 +307,7 @@ export function drawRadar(g, cx, cy, r, scores, avg, grow = 1) {
     g.fillStyle = COLORS.white;
     g.beginPath(); g.arc(x, y, 4, 0, Math.PI * 2); g.fill();
   });
-  g.font = `800 ${Math.round(r * 0.14)}px ${FONT}`;
+  g.font = `700 ${Math.round(r * 0.14)}px ${DISPLAY}`;
   g.textAlign = "center";
   g.textBaseline = "middle";
   STAT_LABELS.forEach((label, i) => {
@@ -360,7 +362,7 @@ export function drawGhostCrosshair(g, x, y, who) {
   g.stroke();
   g.setLineDash([]);
   g.fillStyle = COLORS.sky;
-  g.font = `800 15px ${FONT}`;
+  g.font = `700 15px ${DISPLAY}`;
   g.textAlign = "left";
   g.textBaseline = "middle";
   g.fillText(who, x + 19, y - 15);

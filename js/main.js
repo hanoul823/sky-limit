@@ -43,6 +43,9 @@ const qrCanvas = /** @type {HTMLCanvasElement} */ (el("res-qr"));
 const board = new Leaderboard(defaultStorage());
 const bus = createBus((msg) => { if (msg?.type === "refresh" || msg?.type === "score") renderTitleBoard(); });
 const sky = new Sky(7);
+// Canvas text only uses a web font once it is loaded, so ask for both weights up front.
+void document.fonts?.load('700 40px "Chakra Petch"').catch(() => {});
+void document.fonts?.load('600 20px "Chakra Petch"').catch(() => {});
 const sfx = new Sfx();
 const music = new Music(() => sfx.ctx);
 const fx = new Fx();

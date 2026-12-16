@@ -7,6 +7,8 @@
   <meta name="theme-color" content="#14213D">
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
   <style>
+    @font-face { font-family: "Chakra Petch"; font-weight: 700 900; src: url("assets/fonts/ChakraPetch-Bold.ttf") format("truetype"); }
+    @font-face { font-family: "Chakra Petch"; font-weight: 600; src: url("assets/fonts/ChakraPetch-SemiBold.ttf") format("truetype"); }
     html, body { margin: 0; background: #0b1428; color: #fff; font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
     main { max-width: 540px; margin: 0 auto; padding: 16px; text-align: center; }
     canvas { width: 100%; height: auto; border-radius: 18px; display: block; }
@@ -31,14 +33,14 @@
     import { parseCard, playerType, placeText } from "./js/profile.js";
     import { tipText } from "./js/coach.js";
     import { rankFor } from "./js/scoring.js";
-    import { drawRadar, COLORS, FONT } from "./js/draw.js";
+    import { drawRadar, COLORS, FONT, DISPLAY } from "./js/draw.js";
 
     const data = parseCard(location.hash);
     const canvas = document.getElementById("card");
     const g = canvas.getContext("2d");
 
     function text(t, x, y, size, color, weight = 800, align = "center") {
-      g.font = `${weight} ${size}px ${FONT}`;
+      g.font = `${weight} ${size}px ${weight >= 700 ? DISPLAY : FONT}`;
       g.textAlign = align;
       g.textBaseline = "middle";
       g.fillStyle = color;
@@ -100,6 +102,8 @@
       document.querySelector("main").innerHTML =
         '<div class="err"><h1>Card link looks incomplete</h1><p>Scan the QR code on the booth screen again after saving your score.</p></div>';
     } else {
+      // Wait for the bundled display face so the card is drawn with it the first time.
+      await document.fonts.load('700 40px "Chakra Petch"').catch(() => {});
       draw(data);
       const fileName = `skylimit-${data.initials}-${data.total}.png`;
       document.getElementById("save").onclick = () => {

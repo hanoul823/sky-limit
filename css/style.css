@@ -1,3 +1,5 @@
+@font-face { font-family: "Chakra Petch"; font-weight: 600; font-display: swap; src: url("../assets/fonts/ChakraPetch-SemiBold.ttf") format("truetype"); }
+@font-face { font-family: "Chakra Petch"; font-weight: 700 900; font-display: swap; src: url("../assets/fonts/ChakraPetch-Bold.ttf") format("truetype"); }
 :root {
   --ink: #14213d;
   --ink-deep: #0b1428;
@@ -7,6 +9,8 @@
   --white: #ffffff;
   --muted: rgba(255, 255, 255, 0.62);
   --panel: rgba(11, 20, 40, 0.78);
+  /* Display face for the logo, titles, ranks and numbers (SIL OFL, assets/fonts/OFL.txt). */
+  --display: "Chakra Petch", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
   font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
   color: var(--white);
 }
@@ -135,3 +139,8 @@ body.calm *, body.calm *::before, body.calm *::after { animation: none !importan
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Display face: logo, titles, ranks, scores, buttons */
+.logo, .sub, .rank, .total, .type, .tile-v, .place, .record, .saved-summary, .initials, .hud-left, .hud-right, .hud-best,
+button.cta, .title-board h2, ol.board, .chip b, .team-pick button.team, .pills li, .coach-k, h2 { font-family: var(--display), sans-serif; }
+.logo { letter-spacing: 0.02em; }
