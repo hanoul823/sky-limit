@@ -1,0 +1,123 @@
+# How SKY LIMIT was built with AI and JetBrains tools
+
+SKY LIMIT is an 80-second aim test for esports booths. I built it alone, directing two AI coding agents: Claude Code (Anthropic) wrote the first version, and JetBrains Junie reviewed it, fixed four problems and added a feature. WebStorm checked the code of both.
+
+This page shows what each one did, including the prompts, what Junie found, and what had to be corrected afterward.
+
+## Who did what
+
+| | Role |
+|---|---|
+| **Me** | Set the direction, sent Junie its prompts in Air, and decide what gets published |
+| **Claude Code** | Wrote the first version, the tests and the docs. Drafted the Junie prompts, then reviewed, corrected, tested and committed Junie's changes. It also did part of the WebStorm setup on my PC and approved two of Junie's read-only commands |
+| **Junie**, in JetBrains Air inside WebStorm 2026.3.1 | Reviewed the whole game, fixed four problems and built the highlight replay. It ran on GPT-6.1 Terra |
+| **WebStorm inspections** | Checked the code before each round was committed, with the profile in [`.idea/inspectionProfiles`](.idea/inspectionProfiles/Project_Default.xml) |
+
+## WebStorm: from 157 problems to 0
+
+The game is plain JavaScript with JSDoc types, `// @ts-check` and strict settings in `jsconfig.json`, so WebStorm can type-check it without a build step. [`tools/inspect.sh`](tools/inspect.sh) runs the same inspections from a terminal.
+
+The first run reported 157 problems. Fixing them took it to 0, and the count has to be back at 0 before a round is committed. A few inspections are turned off or limited in the profile, each with the reason written next to it.
+
+## Round 1: Junie reviews the game
+
+The first prompt asked for a review and no code changes:
+
+```text
+You are reviewing SKY LIMIT, a browser mini game for esports event booths (plain ES modules, no build step, JSDoc with // @ts-check). Read README.md first, then js/.
+List the 5 most important problems you find, ranked: bugs, things that could break during a full day at a booth (memory, timers, storage, two monitors), and accessibility. For each, give the file and line, what goes wrong, and a one-line fix. Do not change any code yet.
+```
+
+Junie split the work between two subagents, `storage-reviewer` and `kiosk-reviewer`. They came back with 16 findings, and Junie ranked its top five from those and its own reading. The whole review took about five minutes.
+
+At that point the game had 52 passing tests, 1,000 simulated runs without a failure and 0 inspection problems. Junie still found real bugs, because none of those checks filled up the browser's storage or opened the operator menu in the middle of a run.
+
+Claude Code then checked the main findings against the code:
+
+| Junie's finding | Checked in the code | Decision |
+|---|---|---|
+| If browser storage is full, saving a score throws an error before the next frame is scheduled, and the booth freezes on the result screen | Confirmed | Fix |
+| The operator menu stays open after an idle run resets, and pressing Enter in it can save a player's result | Confirmed | Fix |
+| A second, lower pro run replaces the pro's ghost, so fans race one run and are judged against another | Confirmed | Fix |
+| Hard mode and random-course runs share a leaderboard with normal runs | Confirmed | Fix |
+| Play continues if the browser refuses to lock the mouse | True, and intended: the game should stay playable without the lock | Keep |
+| The game can't be played without a mouse or sight | True. Keyboard and non-visual play would need a different game | Out of scope |
+
+The ghost bug came from a subagent report and wasn't in Junie's final five. Reading the full session was worth it.
+
+## Round 2: Junie fixes four problems
+
+The second prompt listed those four fixes, said what to leave alone, and asked for a unit test for each. Junie changed nine files and added four tests. Commit: [`8e94288`](https://github.com/hanoul823/sky-limit/commit/8e94288).
+
+<details>
+<summary>The full second prompt</summary>
+
+```text
+Thanks. Please fix these four, and only these:
+1. Storage failures: make every localStorage write (leaderboard save, ghost and pro ghost save, event settings) fail safely. A failed save must never stop the frame loop. Keep the run in memory and show "Storage full: tell staff" in the operator menu health line.
+2. Operator dialog: while it is open, ignore the game's keyboard shortcuts (Enter must not save a result). When a run is aborted or the booth resets to the title, close the dialog if it is open.
+3. Pro ghost: only replace the stored pro ghost when the new pro run scores higher than today's best pro run, so the ghost always matches the score proStats shows.
+4. Mixed settings: store hard and daily (true/false) with each leaderboard entry, and rank today's board only against entries with the same settings as the current run. Old entries without these fields count as normal difficulty and daily course.
+Leave pointer lock and accessibility as they are for now.
+Keep the code style: JSDoc types, // @ts-check, no new dependencies, no build step. Add a unit test in tests/unit.js for each fix, run node tools/ci-test.mjs 200, and tell me which files you changed and the test counts. Do not commit.
+```
+
+</details>
+
+- **Storage.** When a write fails, a new `SafeStorage` class keeps the data in memory. The game carries on, and the operator menu shows "Storage full: tell staff".
+- **Operator menu.** Game keys are ignored while it is open, and it closes when the booth returns to the title.
+- **Pro ghost.** Only a higher pro run replaces it.
+- **Leaderboard.** Each score records its difficulty and course, and today's ranking compares runs with the same settings.
+
+Junie couldn't run the tests because Node.js wasn't on this PC's PATH, and its report said so. Claude Code ran them with another runtime, reviewed the patch and found two things to correct:
+
+- **A side effect of the menu fix.** Keys pressed in the open menu no longer counted as activity. A staff member typing a team name could have had the run time out and the menu close on them. The idle timer now stays fresh while the menu is open.
+- **Eight new WebStorm problems.** Six were JSDoc blocks with two parameters on one line, which WebStorm reads as one. Splitting them cleared all eight.
+
+## Round 3: Junie builds the highlight replay
+
+The third prompt asked for a new feature:
+
+```text
+Add a highlight replay to the second-screen leaderboard (board.html). When nobody is playing for 20 seconds, show today's #1 run replayed: draw the glider path from the Track stage and the leader's crosshair ring following it, using the ghost data that js/ghost.js already stores (GhostStore, the "skylimit.ghost.v2" and "skylimit.proghost.v1" keys). On a Beat the Pro day, replay the pro's run instead. Stop the replay the moment a new live run starts. Reuse the drawing code in js/draw.js and js/arena.js where you can, respect reduced motion (the ?motion=low setting and prefers-reduced-motion, as js/main.js does with settings.calm), and add unit tests for the part that picks which run to replay.
+```
+
+![The second screen replaying the pro's Track run next to the top 10](docs/screenshots/replay.png)
+
+*The finished replay on a Beat the Pro day, after the corrections below. The names and scores come from the game's simulated player.*
+
+Junie finished in about 14 minutes. The replay rebuilds the glider's path from the day's course seed, so the recording only has to hold the crosshair. It also refuses to play a ghost whose score, day, course or difficulty doesn't match the leaderboard, which the prompt hadn't asked for. Commit: [`6e4692a`](https://github.com/hanoul823/sky-limit/commit/6e4692a).
+
+Two things were corrected after that:
+
+- **An empty screen before the pro plays.** On a Beat the Pro day, nothing was replayed until the pro had played. The screen now shows today's leader until then.
+- **The replay hid half the leaderboard.** Junie placed it above the top 10. The first browser check had a single score on the board and missed the problem. Taking the screenshot for this page with ten scores showed the lower rows pushed off the bottom at 1366×768, 1600×900 and 1920×1080. The replay now sits beside the top 10, zooms in on the glider's path, and uses the game's own sky as its background. All ten rows stay visible at those three sizes. Commit: [`01446ba`](https://github.com/hanoul823/sky-limit/commit/01446ba).
+
+## Results
+
+| | Before Junie | After round 2 | After round 3 |
+|---|---|---|---|
+| Unit tests passing | 52 | 56 | 57 |
+| Failures in 1,000 simulated runs | 0 | 0 | 0 |
+| WebStorm inspection problems | 0 | 0 (8 before the review) | 0 |
+
+The replay was also checked in a browser: it starts after 20 seconds without a player and stops when a run starts.
+
+## What I'd tell another solo builder
+
+- **Have a second agent review the first one's work.** Claude Code's tests covered the cases it had thought of. Junie started from the question "what breaks during a full day at a booth?" and found others.
+- **Ask for the review and the fixes separately.** With no code changed in round 1, each finding could be checked and two of them turned down.
+- **Review the fixes too, and look at the real screen.** Both of Junie's patches needed corrections that no unit test caught. The worst one showed up only in a full-size screenshot with realistic data.
+- **Put the test runtime on the PATH first.** Junie could have caught some of this itself with Node.js available.
+
+## Still open
+
+- Junie's subagents reported other issues that haven't been checked or fixed yet. Examples are event settings getting out of step when two game windows are open, and the all-time record dropping off the list after 5,000 saved runs.
+- The difficulty is tuned with a simulated player. Playtests with real people come next.
+
+## Check it yourself
+
+- The commits above name what Junie wrote and what was changed in review.
+- Run the tests with `node tools/ci-test.mjs` (Node 22 or later), or open `tests/` in a browser.
+- Run the inspections with `WEBSTORM_HOME=/path/to/WebStorm ./tools/inspect.sh`.
+- Junie kept its session log outside the project folder, and the log contains local file paths. All three prompts are quoted here in full instead.

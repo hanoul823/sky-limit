@@ -64,6 +64,7 @@ After you save, a QR code links to `card.html`, which redraws the card on your p
 ## Booth features
 
 - **Live view on the second screen.** While someone plays, the leaderboard screen shows their stage, progress, running score, where that pace would place them today and whose ghost they are racing, so the queue has something to watch.
+- **Highlight replay.** When nobody has played for 20 seconds, the leaderboard screen replays the Track stage of today's #1 run, or the pro's run once a pro has played. It stops the moment someone starts.
 - **One-click start.** Double-click `booth/launch-booth.bat`. It serves the game from the booth PC itself with the PowerShell that ships with Windows, needs no admin rights, and opens the game full screen in Edge or Chrome. On the first click the leaderboard opens on the second screen, placed there with the browser's window management permission when it is granted. With one screen it stays closed, and staff can open it from the operator menu as a normal window. The server only answers requests from that PC and only serves files inside the game folder.
 - **Booth health.** The operator menu shows frame rate, the slowest recent frame, slow-frame count, uptime, runs since launch and memory. `?health=1` keeps that line on screen.
 - **Color vision and motion.** Enemies and allies differ by shape (diamond vs. round) as well as color, and the tests check that the colors stay distinct under simulated protanopia, deuteranopia and tritanopia. `?motion=low`, the operator menu or the system's reduce-motion setting stops the screen shake and pulsing and cuts particles and confetti.
@@ -140,6 +141,7 @@ js/sky.js           sky, clouds and ridges behind every screen
 js/ghost.js         record and replay today's leader or the guest pro
 js/event.js         Beat the Pro and team battle settings and standings
 js/coach.js         one tip per run from what the player did
+js/operator.js      keyboard and reset rules for the operator menu
 js/health.js        frame rate, slow frames, uptime for the operator menu
 js/input.js         pointer lock for two-monitor booths
 js/offline.js       turns the offline cache on for the hosted build
@@ -154,7 +156,9 @@ All art and sound are generated in code, and the game contains no third-party lo
 
 ## How it was built
 
-One person built SKY LIMIT with an AI coding agent. Claude Code (Anthropic) wrote the code, the tests and this README. I chose which features to build and approved each round of changes. WebStorm checked every round: its inspections run headless with the profile committed in `.idea/` (see *Code checks in WebStorm* above). Commits the agent helped write carry a `Co-Authored-By` line.
+One person built SKY LIMIT with two AI coding agents. Claude Code (Anthropic) wrote the first version, the tests and this README. JetBrains Junie, running in JetBrains Air inside WebStorm, then reviewed the game, fixed four problems and built the highlight replay. I set the direction and decide what gets published. WebStorm checked every round: its inspections run headless with the profile committed in `.idea/` (see *Code checks in WebStorm* above). Commit messages name what Junie wrote, and commits Claude Code helped write carry a `Co-Authored-By` line.
+
+[AI_SHOWCASE.md](AI_SHOWCASE.md) tells the full story, with the prompts, what Junie found and what had to be corrected.
 
 ## License
 
