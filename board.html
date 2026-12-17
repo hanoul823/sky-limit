@@ -59,9 +59,17 @@
     .live .racing { font-size: 18px; color: var(--sky); margin-top: 4px; font-weight: 700; }
     .live .score { font-size: clamp(44px, 6vh, 64px); font-weight: 900; text-align: right; }
     .live .score small { display: block; font-size: 16px; color: var(--muted); letter-spacing: 0.12em; }
-    #highlight { margin-bottom: clamp(12px, 2.5vh, 28px); }
-    #highlight canvas { display: block; width: 100%; height: clamp(150px, 24vh, 240px); border-radius: 12px; background: #0b1428; }
-    #highlight-caption { margin-top: 8px; }
+    /* The replay sits between the top 10 and the side panels, so it never pushes a row off the screen. */
+    #highlight canvas { display: block; width: 100%; height: 44vh; border-radius: 12px; background: #0b1428; }
+    #highlight-caption { margin-top: 12px; font-family: var(--display), sans-serif; font-weight: 700; font-size: clamp(18px, 2.8vh, 30px); }
+    .replaying .wrap { max-width: 1720px; }
+    .replaying .grid { grid-template-columns: minmax(390px, 1fr) minmax(0, 1.5fr) minmax(310px, 0.85fr); gap: 24px; }
+    .replaying .grid h2 { letter-spacing: 0.06em; white-space: nowrap; }
+    @media (max-width: 1240px) {
+      .replaying .wrap { max-width: 1100px; }
+      .replaying .grid { grid-template-columns: 1.6fr 1fr; }
+      #highlight { grid-column: 1 / -1; order: 1; }
+    }
     .fs-hint { position: fixed; right: 16px; bottom: 12px; font-size: 14px; color: var(--muted); }
   </style>
 </head>
@@ -76,16 +84,16 @@
       <div><div class="bar"><div id="live-fill"></div></div><div class="pace" id="live-pace"></div><div class="racing" id="live-racing"></div></div>
       <div class="score" id="live-score"></div>
     </section>
-    <section class="panel hidden" id="highlight" aria-label="Today's highlight replay">
-      <h2>TRACK HIGHLIGHT</h2>
-      <canvas id="highlight-canvas" aria-label="Replay of today's leading Track run"></canvas>
-      <div class="muted" id="highlight-caption"></div>
-    </section>
     <div class="grid">
       <section class="panel">
         <h2>TODAY · TOP 10</h2>
         <ol id="today"></ol>
         <div id="latest"></div>
+      </section>
+      <section class="panel hidden" id="highlight" aria-label="Today's highlight replay">
+        <h2>TRACK HIGHLIGHT</h2>
+        <canvas id="highlight-canvas" aria-label="Replay of today's leading Track run"></canvas>
+        <div id="highlight-caption"></div>
       </section>
       <div>
         <section class="panel" id="alltime-panel">
@@ -124,6 +132,7 @@
     import { mulberry32 } from "./js/rng.js";
     import { TrackStage } from "./js/stages/track.js";
     import { drawGhostCrosshair } from "./js/draw.js";
+    import { Sky } from "./js/sky.js";
 
     const storage = defaultStorage();
     const board = new Leaderboard(storage);
@@ -205,6 +214,7 @@
     let highlightStartedAt = 0;
     let highlightFrame = 0;
     let highlightChecked = false;
+    const highlightSky = new Sky(7);
     function stopHighlight() {
       if (highlightFrame) cancelAnimationFrame(highlightFrame);
       highlightFrame = 0;
@@ -212,6 +222,7 @@
       highlightStage = null;
       highlightChecked = false;
       el("highlight").classList.add("hidden");
+      document.body.classList.remove("replaying");
     }
     function startHighlight() {
       if (highlightChecked || highlightGhost) return;
@@ -240,6 +251,7 @@
       highlightStartedAt = performance.now();
       el("highlight-caption").textContent = `${ps ? "BEAT THE PRO · " : "TODAY'S #1 · "}${ghost.initials} · ${ghost.total}`;
       el("highlight").classList.remove("hidden");
+      document.body.classList.add("replaying");
       drawHighlight(highlightStartedAt);
     }
     function drawHighlight(now) {
@@ -256,31 +268,39 @@
       const width = highlightStage.w;
       const height = highlightStage.h;
       const duration = highlightStage.duration;
-      const scale = Math.min(canvas.width / width, canvas.height / height);
+      // Zoom to the part of the play area the glider uses, so it reads from across the booth.
+      const scale = Math.min(canvas.width / (width * 0.72 + 140), canvas.height / ((height - 100) * 0.68 + 140));
       const elapsed = reducedMotion() ? duration * 0.5 : (now - highlightStartedAt) % duration;
       const stageTime = Math.min(duration, elapsed);
       const firstMs = highlightGhost.track[0];
       const lastMs = highlightGhost.track[highlightGhost.track.length - 3];
       const pathTime = Math.max(firstMs, Math.min(lastMs, stageTime));
+      const left = canvas.width / 2 - (width / 2) * scale;
+      const top = canvas.height / 2 - ((height + 100) / 2) * scale;
       g.setTransform(1, 0, 0, 1, 0, 0);
-      g.clearRect(0, 0, canvas.width, canvas.height);
-      g.fillStyle = "#0b1428";
-      g.fillRect(0, 0, canvas.width, canvas.height);
+      highlightSky.render(g, canvas.width, canvas.height, reducedMotion() ? 0 : now);
       g.save();
-      g.translate((canvas.width - width * scale) / 2, (canvas.height - height * scale) / 2);
+      g.translate(left, top);
       g.scale(scale, scale);
       g.beginPath();
-      for (let i = 0; i <= 80; i++) {
-        const p = highlightStage.pos(duration * i / 80);
+      for (let i = 0; i <= 320; i++) {
+        const p = highlightStage.pos(duration * i / 320);
         if (i === 0) g.moveTo(p.x, p.y); else g.lineTo(p.x, p.y);
       }
-      g.strokeStyle = "rgba(142,197,255,0.2)";
-      g.lineWidth = 3;
+      g.strokeStyle = "rgba(142,197,255,0.35)";
+      g.lineWidth = 2 * dpr / scale;
       g.stroke();
       highlightStage.render(g, width, height, stageTime);
-      const p = ghostPos(highlightGhost.track, pathTime, width, height);
-      if (p) drawGhostCrosshair(g, p.x, p.y, highlightGhost.initials);
       g.restore();
+      // The ring and the initials keep a readable size however far the replay is zoomed out.
+      const p = ghostPos(highlightGhost.track, pathTime, width, height);
+      if (p) {
+        g.save();
+        g.translate(left + p.x * scale, top + p.y * scale);
+        g.scale(1.5 * dpr, 1.5 * dpr);
+        drawGhostCrosshair(g, 0, 0, highlightGhost.initials);
+        g.restore();
+      }
       if (!reducedMotion()) highlightFrame = requestAnimationFrame(drawHighlight);
       else highlightFrame = 0;
     }

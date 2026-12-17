@@ -98,6 +98,10 @@ try {
   await send("Page.navigate", { url: `${page.origin}/board.html` });
   await sleep(2000);
   await shot("board.png");
+  // With nobody playing for 20 seconds, the board replays the pro's Track run.
+  await waitFor(() => evaluate("document.body.classList.contains('replaying')"), 30000, "no replay");
+  await sleep(6000);
+  await shot("replay.png");
 
   await viewport(430, 932);
   await send("Page.navigate", { url: `${page.origin}/card.html#${String(cardLink).split("#")[1]}` });
