@@ -15,9 +15,10 @@ import { applyMovement, pointerLock } from "./input.js";
 import { setupOffline } from "./offline.js";
 import { daySeed } from "./course.js";
 import { GhostRecorder, GhostStore, ghostPos, ghostHitsBy, PRO_GHOST_KEY } from "./ghost.js";
-import { loadEvent, saveEvent, proStats, teamStats, cleanTeamName, proName } from "./event.js";
+import { loadEvent, saveEvent, proStats, teamStats, cleanTeamName, proName, shouldReplaceProGhost } from "./event.js";
 import { coachTip, tipText } from "./coach.js";
 import { Health, healthLine } from "./health.js";
+import { gameKeyboardBlocked, closeOperatorOnTitle } from "./operator.js";
 import { cardBase } from "./config.js";
 import { encodeQR, drawQR } from "./qr.js";
 import { LastHitStage } from "./stages/lasthit.js";
@@ -40,8 +41,9 @@ const canvas = /** @type {HTMLCanvasElement} */ (el("game"));
 const g = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
 const radarCanvas = /** @type {HTMLCanvasElement} */ (el("res-radar"));
 const qrCanvas = /** @type {HTMLCanvasElement} */ (el("res-qr"));
-const board = new Leaderboard(defaultStorage());
-const bus = createBus((msg) => { if (msg?.type === "refresh" || msg?.type === "score") renderTitleBoard(); });
+const storage = defaultStorage();
+const board = new Leaderboard(storage);
+const bus = createBus((msg) => { if (msg?.type === "refresh" || msg?.type === "score" || msg?.type === "settings") renderTitleBoard(); }, storage);
 const sky = new Sky(7);
 // Canvas text only uses a web font once it is loaded, so ask for both weights up front.
 void document.fonts?.load('700 40px "Chakra Petch"').catch(() => {});
@@ -60,10 +62,10 @@ const settings = {
   /** Reduced motion: no shake, fewer particles, no pulsing. */
   calm: params.get("motion") === "low" || matchMedia("(prefers-reduced-motion: reduce)").matches,
 };
-const ghostStore = new GhostStore(localStorage);
-const proStore = new GhostStore(localStorage, PRO_GHOST_KEY);
+const ghostStore = new GhostStore(storage);
+const proStore = new GhostStore(storage, PRO_GHOST_KEY);
 /** Beat the Pro and team battle settings (operator menu). */
-let eventCfg = loadEvent(localStorage);
+let eventCfg = loadEvent(storage);
 /** This run is the guest pro's: fans race it afterward. */
 let proRun = false;
 /** The ghost being raced is the guest pro's, not today's leader. */
@@ -129,6 +131,7 @@ resize();
 function setMode(m) {
   mode = m;
   modeAt = performance.now();
+  if (m === "title") closeOperatorOnTitle(op, m);
   el("title").classList.toggle("hidden", m !== "title");
   el("result").classList.toggle("hidden", m !== "result" && m !== "saved");
   el("hud").classList.toggle("hidden", m !== "play");
@@ -142,6 +145,13 @@ function setMode(m) {
     renderTitleBoard();
     fx.clear();
   }
+  postBoardSettings();
+}
+
+function boardRunSettings() {
+  if (session) return { hard: session.hard, daily: session.daily };
+  if (mode === "result" || mode === "saved") return { hard: lastCourse.hard, daily: lastCourse.daily };
+  return { hard: settings.hard, daily: settings.daily };
 }
 
 /**
@@ -174,8 +184,9 @@ function fillBoard(ol, list, meId) {
 }
 
 function renderTitleBoard() {
-  fillBoard(el("title-top"), board.topToday(5));
-  const today = board.today();
+  const runSettings = boardRunSettings();
+  fillBoard(el("title-top"), board.topToday(5, runSettings));
+  const today = board.today(runSettings);
   /** @type {[string, string, string][]} label, detail, style */
   const chips = [];
   const ps = proStats(today);
@@ -212,8 +223,8 @@ function startRun(withBot = false) {
     durations: quick ? { lasthit: 8000, flick: 8000, track: 6000 } : undefined,
   });
   bot = withBot ? new Bot(mulberry32(Math.floor(Math.random() * 2 ** 31)), 0.55 + Math.random() * 0.35) : null;
-  const todays = board.today();
-  today = { totals: todays.map((e) => e.total), best: board.topToday(1)[0] ?? null };
+  const todays = board.today(settings);
+  today = { totals: todays.map((e) => e.total), best: board.topToday(1, settings)[0] ?? null };
   proRun = !withBot && eventCfg.proArmed;
   const live = (/** @type {import("./ghost.js").Ghost | null} */ g) => (g && todays.some((e) => e.id === g.id) ? g : null); // its score may have been cleared
   const raceable = settings.daily && !quick;
@@ -269,7 +280,8 @@ function finishRun() {
  * @param {boolean} isDemo
  */
 function showResult(sum, isDemo) {
-  const todays = board.today();
+  const runSettings = { hard: lastCourse.hard, daily: lastCourse.daily };
+  const todays = board.today(runSettings);
   const others = todays.map((e) => e.total);
   const type = playerType(sum.scores);
   lastProfile = {
@@ -370,7 +382,8 @@ function saveScore(raw) {
   if (!lastSummary || mode !== "result" || demoResult) return;
   finishCountUp();
   const s = lastSummary;
-  const todayBefore = board.today();
+  const runSettings = { hard: lastCourse.hard, daily: lastCourse.daily };
+  const todayBefore = board.today(runSettings);
   const before = todayBefore.length;
   const proBefore = proStats(todayBefore);
   const wasPro = proRun;
@@ -378,16 +391,17 @@ function saveScore(raw) {
   const entry = board.add({
     initials: publicInitials(raw), total: s.total, rank: s.rank, scores: s.scores,
     reactionMs: s.reactionMs, accuracy: s.accuracy, trackRatio: s.trackRatio,
+    ...runSettings,
     ...(wasPro ? { pro: true } : {}), ...team,
   });
   const beatPro = !wasPro && !!proBefore && s.total > proBefore.pro.total;
-  const place = board.placeToday(entry.id);
+  const place = board.placeToday(entry.id, runSettings);
   const of = before + 1;
   const record = place === 1 && before > 0;
   bus.post({ type: "score", id: entry.id, record });
   el("saved-place").textContent = `${placeText(place, of, "today")} · ${entry.initials}`;
   el("saved-summary").textContent = `${s.rank} · ${s.total} · ${playerType(s.scores).name}`;
-  fillBoard(el("saved-top"), board.topToday(5), entry.id);
+  fillBoard(el("saved-top"), board.topToday(5, runSettings), entry.id);
   const banner = el("record-banner");
   let bannerText = place === 1 ? (record ? "NEW DAILY RECORD!" : "FIRST ON TODAY'S BOARD") : "";
   if (wasPro) bannerText = "PRO RUN SAVED · FANS RACE IT NOW";
@@ -398,7 +412,7 @@ function saveScore(raw) {
     fx.confetti(W, record || beatPro ? 160 : 70, CONFETTI);
     if (record || beatPro) sfx.record(); else sfx.milestone();
   }
-  if (wasPro && lastCourse.daily && lastRecording.length) {
+  if (wasPro && shouldReplaceProGhost(s.total, proBefore?.pro.total ?? null) && lastCourse.daily && lastRecording.length) {
     proStore.save({
       day: dayOf(entry.ts), seed: lastCourse.seed, hard: lastCourse.hard, id: entry.id, initials: entry.initials, pro: true,
       total: entry.total, lastHits: s.lasthit?.hitAt ?? [], flickHits: s.flick?.hitAt ?? [], track: lastRecording,
@@ -406,7 +420,7 @@ function saveScore(raw) {
   }
   if (wasPro) {
     eventCfg = { ...eventCfg, proArmed: false };
-    saveEvent(localStorage, eventCfg);
+    saveEvent(storage, eventCfg);
     proRun = false;
   }
   if (place === 1 && lastCourse.daily && lastRecording.length) {
@@ -538,6 +552,7 @@ el("result").addEventListener("click", (ev) => {
 });
 
 window.addEventListener("keydown", (ev) => {
+  if (gameKeyboardBlocked(op.open)) return;
   lastInputAt = performance.now();
   if (ev.ctrlKey && ev.shiftKey && ev.key.toLowerCase() === "o") {
     ev.preventDefault();
@@ -591,12 +606,12 @@ function refreshOperator() {
     const input = /** @type {HTMLInputElement} */ (el(`op-team-${i}`));
     input.value = eventCfg.teams[i];
   });
-  el("op-health").textContent = healthLine(health.snapshot(performance.now()));
-  el("op-stats").textContent = `Runs today: ${board.today().length} · all time: ${board.all().length} · card link: ${cardBase()}`;
+  el("op-health").textContent = healthLine(health.snapshot(performance.now()), storage.failed);
+  el("op-stats").textContent = `Runs today: ${board.today(boardRunSettings()).length} · all time: ${board.all().length} · card link: ${cardBase()}`;
 }
 el("op-close").onclick = () => op.close();
 el("op-board").onclick = () => { void openBoard(); };
-el("op-course").onclick = () => { settings.daily = !settings.daily; refreshOperator(); };
+el("op-course").onclick = () => { settings.daily = !settings.daily; postBoardSettings(); refreshOperator(); renderTitleBoard(); };
 el("op-motion").onclick = () => { settings.calm = !settings.calm; applyMotion(); refreshOperator(); };
 el("op-full").onclick = () => {
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -604,15 +619,18 @@ el("op-full").onclick = () => {
 };
 el("op-sound").onclick = () => { sfx.enabled = !sfx.enabled; refreshOperator(); };
 el("op-music").onclick = () => { music.enabled = !music.enabled; if (!music.enabled) music.stop(); refreshOperator(); };
-el("op-diff").onclick = () => { settings.hard = !settings.hard; refreshOperator(); };
+el("op-diff").onclick = () => { settings.hard = !settings.hard; postBoardSettings(); refreshOperator(); renderTitleBoard(); };
 el("op-demo").onclick = () => { settings.demo = !settings.demo; refreshOperator(); };
 /** @param {Partial<import("./event.js").EventSettings>} patch */
 function updateEvent(patch) {
   eventCfg = { ...eventCfg, ...patch };
-  saveEvent(localStorage, eventCfg);
+  saveEvent(storage, eventCfg);
   bus.post({ type: "refresh" });
   refreshOperator();
   renderTitleBoard();
+}
+function postBoardSettings() {
+  bus.post({ type: "settings", ...boardRunSettings() });
 }
 el("op-pro").onclick = () => updateEvent({ proArmed: !eventCfg.proArmed });
 el("op-teams").onclick = () => updateEvent({ teamsOn: !eventCfg.teamsOn });
@@ -849,7 +867,10 @@ async function openBoard(auto = false) {
   } catch {
     // Permission refused or API missing: open a normal window that staff can drag across.
   }
-  const w = window.open("board.html", "skylimit-board", features);
+  const boardUrl = new URL("board.html", location.href);
+  boardUrl.searchParams.set("hard", settings.hard ? "1" : "0");
+  boardUrl.searchParams.set("course", settings.daily ? "daily" : "random");
+  const w = window.open(boardUrl.href, "skylimit-board", features);
   boardOpened = !!w;
   if (!w) el("op-stats").textContent = "The browser blocked the leaderboard window. Allow pop-ups for this page, then try again.";
 }
@@ -865,6 +886,8 @@ function frame() {
   const now = performance.now();
   const dt = Math.min(100, now - lastFrame);
   lastFrame = now;
+  // Staff are in the operator menu: no idle abort, demo start, auto-save or auto-return behind it.
+  if (op.open) lastInputAt = now;
   health.frame(dt);
   fx.update(dt);
 
@@ -931,7 +954,7 @@ requestAnimationFrame(frame);
 const showHealth = params.get("health") === "1";
 el("health-line").classList.toggle("hidden", !showHealth);
 setInterval(() => {
-  const line = healthLine(health.snapshot(performance.now()));
+  const line = healthLine(health.snapshot(performance.now()), storage.failed);
   if (op.open) el("op-health").textContent = line;
   if (showHealth) el("health-line").textContent = line;
 }, 1000);

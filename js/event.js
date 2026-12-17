@@ -69,6 +69,14 @@ export function proStats(today) {
 }
 
 /**
+ * @param {number} total
+ * @param {number | null} bestProTotal
+ */
+export function shouldReplaceProGhost(total, bestProTotal) {
+  return bestProTotal === null || total > bestProTotal;
+}
+
+/**
  * Average and count per team today. Players who skipped the team pick are left out.
  * @param {{ total: number, team?: number, pro?: boolean }[]} today
  * @returns {{ count: number, avg: number, best: number }[]}

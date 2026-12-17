@@ -5,16 +5,29 @@
  * The "storage" event is a fallback for browsers without BroadcastChannel.
  */
 export const CHANNEL = "skylimit";
+export const MESSAGE_KEY = "skylimit.bus.v1";
 
-/** @param {(msg: any) => void} onMessage */
-export function createBus(onMessage) {
+/**
+ * @param {(msg: any) => void} onMessage
+ * @param {{ setItem(k: string, v: string): void }} [storage]
+ */
+export function createBus(onMessage, storage) {
   /** @type {BroadcastChannel | null} */
   let ch = null;
+  let sequence = 0;
   if (typeof BroadcastChannel !== "undefined") {
     ch = new BroadcastChannel(CHANNEL);
     ch.onmessage = (ev) => onMessage(ev.data);
   }
   const onStorage = (/** @type {StorageEvent} */ ev) => {
+    if (ev.key === MESSAGE_KEY && ev.newValue) {
+      try {
+        onMessage(JSON.parse(ev.newValue));
+        return;
+      } catch {
+        // A malformed bus message is ignored; the periodic refresh remains a fallback.
+      }
+    }
     if (ev.key && ev.key.startsWith("skylimit.")) onMessage({ type: "refresh" });
   };
   window.addEventListener("storage", onStorage);
@@ -22,6 +35,13 @@ export function createBus(onMessage) {
     /** @param {any} msg */
     post(msg) {
       if (ch) ch.postMessage(msg);
+      else if (storage) {
+        try {
+          storage.setItem(MESSAGE_KEY, JSON.stringify({ ...msg, busSeq: ++sequence }));
+        } catch {
+          // A failed broadcast must not interrupt the game loop.
+        }
+      }
     },
     close() {
       if (ch) ch.close();

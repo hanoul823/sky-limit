@@ -104,11 +104,11 @@ On a Windows booth PC, double-click `booth/launch-booth.bat` instead. It needs n
 
 ## Tests
 
-Open http://localhost:8766/tests/ in a browser. It runs 52 unit tests and a soak test that plays 1,000 complete runs with a simulated player. The unit tests cover scoring, initials, the leaderboard, each stage, the full session and QR encoding. They also cover the skill profile, the effects pool, pointer lock, last-hit timing, today's course, event modes, ghost record and replay, coaching, booth health, color vision and reduced motion.
+Open http://localhost:8766/tests/ in a browser. It runs 56 unit tests and a soak test that plays 1,000 complete runs with a simulated player. The unit tests cover scoring, initials, the leaderboard, each stage, the full session and QR encoding. They also cover the skill profile, the effects pool, pointer lock, last-hit timing, today's course, event modes, ghost record and replay, coaching, booth health, color vision, reduced motion, storage failures, the operator menu and per-setting rankings.
 
 From a terminal, `node tools/ci-test.mjs` (Node 22 or later) runs the same page in headless Chrome and exits with an error if any test or soak run fails. GitHub Actions runs it on every push (`.github/workflows/tests.yml`) and posts the counts in the run summary. It needs no npm packages.
 
-Latest soak result: 1,000 runs, 0 failures, every run 82 seconds from the first click to the result. Cost per run went from 0.8 ms to 0.96 ms over the 1,000 runs because each save rewrites the stored list; the list is capped at 5,000 entries, which keeps that cost bounded.
+Latest soak result: 1,000 runs, 0 failures, every run 82 seconds from the first click to the result. Cost per run went from 0.68 ms to 0.88 ms over the 1,000 runs because each save rewrites the stored list; the list is capped at 5,000 entries, which keeps that cost bounded.
 
 ## Code checks in WebStorm
 

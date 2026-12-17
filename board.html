@@ -112,8 +112,11 @@
     import { setupOffline } from "./js/offline.js";
     import { loadEvent, proStats, teamStats, teamLeader, teamSplit } from "./js/event.js";
 
-    const board = new Leaderboard(defaultStorage());
+    const storage = defaultStorage();
+    const board = new Leaderboard(storage);
     const el = (id) => document.getElementById(id);
+    const query = new URLSearchParams(location.search);
+    let boardSettings = { hard: query.get("hard") === "1", daily: query.get("course") !== "random" };
 
     function fill(ol, list, highlightId) {
       ol.className = "board";
@@ -138,9 +141,9 @@
     }
 
     function render(highlightId) {
-      fill(el("today"), board.topToday(10), highlightId);
+      fill(el("today"), board.topToday(10, boardSettings), highlightId);
       fill(el("alltime"), board.topAll(5), highlightId);
-      const today = board.today();
+      const today = board.today(boardSettings);
       el("count").textContent = String(today.length);
       el("avg").textContent = today.length
         ? `Average score ${Math.round(today.reduce((a, e) => a + e.total, 0) / today.length)}`
@@ -153,7 +156,7 @@
     }
 
     function renderEvent(today) {
-      const cfg = loadEvent(localStorage);
+      const cfg = loadEvent(storage);
       const ps = proStats(today);
       el("pro-panel").classList.toggle("hidden", !ps);
       if (ps) {
@@ -179,7 +182,7 @@
 
     let recTimer = 0;
     function celebrate(id) {
-      const e = board.today().find((x) => x.id === id);
+      const e = board.today(boardSettings).find((x) => x.id === id);
       if (!e) return;
       const rec = el("rec");
       el("rec-who").textContent = `${e.initials} · ${e.total}`;
@@ -202,7 +205,7 @@
     let liveAt = 0;
     let endUntil = 0;
     function idle() {
-      const best = board.topToday(1)[0];
+      const best = board.topToday(1, boardSettings)[0];
       el("live-tag").textContent = "WAITING FOR A CHALLENGER";
       el("live-tag").className = "tag idle";
       el("live").classList.add("idle");
@@ -248,10 +251,16 @@
     createBus((msg) => {
       if (msg && msg.type === "live") { showLive(msg); return; }
       if (msg && msg.type === "live-end") { endLive(msg); return; }
+      if (msg && msg.type === "settings") {
+        boardSettings = { hard: msg.hard === true, daily: msg.daily === true };
+        render();
+        if (!liveAt) idle();
+        return;
+      }
       render(msg && msg.type === "score" ? msg.id : undefined);
       if (msg && msg.type === "score") { endUntil = 0; idle(); }
       if (msg && msg.type === "score" && msg.record) celebrate(msg.id);
-    });
+    }, storage);
     document.addEventListener("click", () => {
       if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
     });

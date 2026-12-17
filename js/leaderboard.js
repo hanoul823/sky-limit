@@ -5,7 +5,8 @@
  *
  * @typedef {{ id: string, initials: string, total: number, reactionMs: number,
  *   accuracy: number, trackRatio: number, rank: string, ts: number, day: string, scores?: number[],
- *   pro?: boolean, team?: number }} Entry
+ *   pro?: boolean, team?: number, hard?: boolean, daily?: boolean }} Entry
+ * @typedef {{ hard: boolean, daily: boolean }} RunSettings
  * pro: played by the guest pro in Beat the Pro mode. team: 0 or 1 in a team battle.
  * @typedef {{ getItem(k: string): string | null, setItem(k: string, v: string): void, removeItem(k: string): void }} KV
  */
@@ -74,14 +75,18 @@ export class Leaderboard {
     return entry;
   }
 
-  today() {
+  /** @param {RunSettings} [settings] */
+  today(settings) {
     const d = dayOf(this.now());
-    return this.all().filter((e) => e.day === d);
+    return this.all().filter((e) => e.day === d && (!settings || matchesSettings(e, settings)));
   }
 
-  /** @param {number} n */
-  topToday(n) {
-    return this.today().sort(compareEntries).slice(0, n);
+  /**
+   * @param {number} n
+   * @param {RunSettings} [settings]
+   */
+  topToday(n, settings) {
+    return this.today(settings).sort(compareEntries).slice(0, n);
   }
 
   /** @param {number} n */
@@ -92,9 +97,10 @@ export class Leaderboard {
   /**
    * 1-based place of an entry among today's runs.
    * @param {string} id
+   * @param {RunSettings} [settings]
    */
-  placeToday(id) {
-    const sorted = this.today().sort(compareEntries);
+  placeToday(id, settings) {
+    const sorted = this.today(settings).sort(compareEntries);
     return sorted.findIndex((e) => e.id === id) + 1;
   }
 
@@ -114,6 +120,14 @@ export class Leaderboard {
         e.accuracy.toFixed(3), e.trackRatio.toFixed(3), ...(e.scores ?? ["", "", ""])].join(","));
     return [head, ...rows].join("\n");
   }
+}
+
+/**
+ * @param {Entry} entry
+ * @param {RunSettings} settings
+ */
+function matchesSettings(entry, settings) {
+  return (entry.hard === true) === settings.hard && (entry.daily !== false) === settings.daily;
 }
 
 /** In-memory storage for tests and for browsers that block localStorage. */
@@ -139,14 +153,61 @@ export class MemoryKV {
   }
 }
 
-/** Use localStorage when it works, memory otherwise. */
+/** Storage adapter that keeps failed writes readable in memory without throwing. */
+export class SafeStorage {
+  /**
+   * @param {KV} storage
+   * @param {boolean} [failed]
+   */
+  constructor(storage, failed = false) {
+    this.storage = storage;
+    this.failed = failed;
+    /** @type {Map<string, string | null>} */
+    this.overlay = new Map();
+  }
+
+  /** @param {string} k */
+  getItem(k) {
+    if (this.overlay.has(k)) return this.overlay.get(k) ?? null;
+    try {
+      return this.storage.getItem(k);
+    } catch {
+      this.failed = true;
+      return null;
+    }
+  }
+
+  /**
+   * @param {string} k
+   * @param {string} v
+   */
+  setItem(k, v) {
+    try {
+      this.storage.setItem(k, v);
+      this.overlay.delete(k);
+    } catch {
+      this.failed = true;
+      this.overlay.set(k, v);
+    }
+  }
+
+  /** @param {string} k */
+  removeItem(k) {
+    try {
+      this.storage.removeItem(k);
+      this.overlay.delete(k);
+    } catch {
+      this.failed = true;
+      this.overlay.set(k, null);
+    }
+  }
+}
+
+/** Use localStorage when available; failed writes are retained in a memory overlay. */
 export function defaultStorage() {
   try {
-    const probe = "__skylimit_probe__";
-    localStorage.setItem(probe, "1");
-    localStorage.removeItem(probe);
-    return localStorage;
+    return new SafeStorage(localStorage);
   } catch {
-    return new MemoryKV();
+    return new SafeStorage(new MemoryKV(), true);
   }
 }

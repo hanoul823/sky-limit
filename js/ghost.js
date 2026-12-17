@@ -113,6 +113,10 @@ export class GhostStore {
   }
 
   clear() {
-    this.kv.removeItem(this.key);
+    try {
+      this.kv.removeItem(this.key);
+    } catch {
+      // Storage full or unavailable: the game goes on without clearing the ghost.
+    }
   }
 }

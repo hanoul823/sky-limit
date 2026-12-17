@@ -5,7 +5,7 @@ import {
   STAGE_MAX, LAST_HIT_BEST_MS, LAST_HIT_WORST_MS, LAST_HIT_DAMAGE,
 } from "../js/scoring.js";
 import { normalizeInitials, isBlocked, publicInitials } from "../js/initials.js";
-import { Leaderboard, MemoryKV, dayOf, MAX_ENTRIES, STORAGE_KEY } from "../js/leaderboard.js";
+import { Leaderboard, MemoryKV, SafeStorage, dayOf, MAX_ENTRIES, STORAGE_KEY } from "../js/leaderboard.js";
 import { LastHitStage, lastHitLabel } from "../js/stages/lasthit.js";
 import { FlickStage } from "../js/stages/flick.js";
 import { TrackStage } from "../js/stages/track.js";
@@ -414,9 +414,10 @@ tests.push(
 // ---------- today's course, ghost race, coaching, booth health, color vision ----------
 import { daySeed, stageSeed } from "../js/course.js";
 import { GhostRecorder, GhostStore, ghostPos, ghostHitsBy, GHOST_KEY, PRO_GHOST_KEY } from "../js/ghost.js";
-import { loadEvent, saveEvent, cleanTeamName, proStats, teamStats, teamLeader, teamSplit, proName, EVENT_KEY } from "../js/event.js";
+import { loadEvent, saveEvent, cleanTeamName, proStats, shouldReplaceProGhost, teamStats, teamLeader, teamSplit, proName, EVENT_KEY } from "../js/event.js";
 import { coachTip, tipText, parseTip, TIPS } from "../js/coach.js";
 import { Health, healthLine } from "../js/health.js";
+import { closeOperatorOnTitle, gameKeyboardBlocked } from "../js/operator.js";
 import { COLORS } from "../js/draw.js";
 import { Bot } from "../js/bot.js";
 
@@ -690,5 +691,75 @@ tests.push(
     ok(t < 180000, `run took ${t} ms`);
     const sum = s.summary();
     ok(sum.total > 0 && sum.total <= 3000 && sum.cs > 0, `hard total ${sum.total}, ${sum.cs} CS`);
+  }],
+);
+
+tests.push(
+  ["leaderboard: today's rankings isolate hard and daily settings, with legacy defaults", () => {
+    const t = new Date(2027, 0, 5, 12).getTime();
+    const day = dayOf(t);
+    const entries = [
+      { id: "legacy", total: 1000 },
+      { id: "normal-daily", total: 900, hard: false, daily: true },
+      { id: "hard-daily", total: 800, hard: true, daily: true },
+      { id: "normal-random", total: 700, hard: false, daily: false },
+      { id: "hard-random", total: 600, hard: true, daily: false },
+    ].map((e) => ({ initials: e.id, reactionMs: 0, accuracy: 0, trackRatio: 0, rank: "NIMBUS", ts: t, day, ...e }));
+    const kv = new MemoryKV();
+    kv.setItem(STORAGE_KEY, JSON.stringify(entries));
+    const lb = new Leaderboard(kv, () => t);
+    const todayFor = (/** @type {boolean} */ hard, /** @type {boolean} */ daily) =>
+      /** @type {any} */ (lb).today({ hard, daily }).map((/** @type {any} */ e) => e.id).join(",");
+    eq(todayFor(false, true), "legacy,normal-daily");
+    eq(todayFor(true, true), "hard-daily");
+    eq(todayFor(false, false), "normal-random");
+    eq(todayFor(true, false), "hard-random");
+    const added = lb.add({ initials: "NEW", total: 500, rank: "NIMBUS", reactionMs: 0, accuracy: 0, trackRatio: 0, hard: true, daily: false });
+    eq(`${added.hard},${added.daily}`, "true,false", "new entries persist both settings");
+  }],
+
+  ["storage: failed score, ghost and event writes stay readable in memory and flag booth health", () => {
+    const unavailable = {
+      getItem() { throw new Error("unavailable"); },
+      setItem() { throw new Error("full"); },
+      removeItem() { throw new Error("unavailable"); },
+    };
+    const storage = new SafeStorage(unavailable);
+    const lb = new Leaderboard(storage, () => new Date(2027, 0, 5, 12).getTime());
+    const entry = lb.add({ initials: "ACE", total: 1200, rank: "NIMBUS", reactionMs: 250, accuracy: 0.8, trackRatio: 0.5, hard: false, daily: true });
+    eq(lb.all()[0].id, entry.id, "failed score remains in memory");
+    const ghost = { day: entry.day, seed: 7, hard: false, id: entry.id, initials: "ACE", total: 1200, lastHits: [200], flickHits: [300], track: [0, 1, 2] };
+    const ghosts = new GhostStore(storage);
+    ghosts.save(ghost);
+    eq(ghosts.load(entry.day, 7, false)?.id, entry.id, "failed ghost write remains readable");
+    const proGhosts = new GhostStore(storage, PRO_GHOST_KEY);
+    proGhosts.save({ ...ghost, id: "pro", initials: "PRO", pro: true });
+    eq(proGhosts.load(entry.day, 7, false)?.id, "pro", "failed pro ghost write remains readable");
+    saveEvent(storage, { proArmed: true, teamsOn: true, teams: ["C9", "TSM"] });
+    ok(loadEvent(storage).proArmed && loadEvent(storage).teamsOn, "failed event settings write remains readable");
+    ok(storage.failed, "storage failure is visible");
+    const line = healthLine(new Health(0).snapshot(0), storage.failed);
+    ok(line.startsWith("Storage full: tell staff"), line);
+  }],
+
+  ["operator: dialog blocks game shortcuts and closes when returning to title", () => {
+    let closed = false;
+    const dialog = { open: true, close() { this.open = false; closed = true; } };
+    ok(gameKeyboardBlocked(dialog.open), "Enter and other game keys are ignored while the dialog is open");
+    ok(!gameKeyboardBlocked(false), "game keys resume after closing the dialog");
+    closeOperatorOnTitle(dialog, "play");
+    ok(dialog.open, "leaving other screens does not dismiss the menu");
+    closeOperatorOnTitle(dialog, "title");
+    ok(closed && !dialog.open, "title reset closes an open dialog");
+  }],
+
+  ["pro ghost: only a strictly higher run replaces today's best pro recording", () => {
+    const best = { id: "best", initials: "PRO", total: 2400, ts: 1, pro: true };
+    const lower = { id: "lower", initials: "PRO", total: 2300, ts: 2, pro: true };
+    eq(proStats([best, lower])?.pro.id, "best", "stats keep the higher pro run");
+    ok(!shouldReplaceProGhost(lower.total, best.total), "a lower score keeps the matching ghost");
+    ok(!shouldReplaceProGhost(best.total, best.total), "a tie keeps the earlier ghost");
+    ok(shouldReplaceProGhost(2500, best.total), "a new best replaces the old ghost");
+    ok(shouldReplaceProGhost(1000, null), "the first pro ghost is saved");
   }],
 );

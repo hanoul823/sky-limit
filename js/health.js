@@ -52,9 +52,11 @@ export class Health {
 /**
  * One line for the operator menu.
  * @param {ReturnType<Health["snapshot"]>} s
+ * @param {boolean} [storageFailed]
  */
-export function healthLine(s) {
+export function healthLine(s, storageFailed = false) {
   const up = s.uptimeMin >= 60 ? `${Math.floor(s.uptimeMin / 60)} h ${s.uptimeMin % 60} min` : `${s.uptimeMin} min`;
   const heap = s.heapMB === null ? "" : ` · memory ${s.heapMB} MB`;
-  return `${s.fps} fps · worst frame ${s.worstMs} ms · ${s.slowFrames} slow frames · up ${up} · ${s.runs} runs${heap}`;
+  const storage = storageFailed ? "Storage full: tell staff · " : "";
+  return `${storage}${s.fps} fps · worst frame ${s.worstMs} ms · ${s.slowFrames} slow frames · up ${up} · ${s.runs} runs${heap}`;
 }
