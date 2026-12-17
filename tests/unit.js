@@ -413,7 +413,7 @@ tests.push(
 
 // ---------- today's course, ghost race, coaching, booth health, color vision ----------
 import { daySeed, stageSeed } from "../js/course.js";
-import { GhostRecorder, GhostStore, ghostPos, ghostHitsBy, GHOST_KEY, PRO_GHOST_KEY } from "../js/ghost.js";
+import { GhostRecorder, GhostStore, ghostPos, ghostHitsBy, selectReplayGhost, GHOST_KEY, PRO_GHOST_KEY } from "../js/ghost.js";
 import { loadEvent, saveEvent, cleanTeamName, proStats, shouldReplaceProGhost, teamStats, teamLeader, teamSplit, proName, EVENT_KEY } from "../js/event.js";
 import { coachTip, tipText, parseTip, TIPS } from "../js/coach.js";
 import { Health, healthLine } from "../js/health.js";
@@ -761,5 +761,28 @@ tests.push(
     ok(!shouldReplaceProGhost(best.total, best.total), "a tie keeps the earlier ghost");
     ok(shouldReplaceProGhost(2500, best.total), "a new best replaces the old ghost");
     ok(shouldReplaceProGhost(1000, null), "the first pro ghost is saved");
+  }],
+
+  ["highlight replay: select today's leader or the pro and reject stale or incompatible ghosts", () => {
+    const day = "2027-01-05";
+    const seed = daySeed(day);
+    const leader = { id: "leader", total: 2600, day, hard: false, daily: true };
+    const pro = { id: "pro", total: 2400, day, hard: false, daily: true, pro: true };
+    const recording = (/** @type {string} */ id, /** @type {number} */ total, /** @type {boolean} */ isPro = false) => ({
+      day, seed, hard: false, id, initials: id.toUpperCase(), total, lastHits: [], flickHits: [],
+      track: [0, 100, 500, 33, 900, 500], ...(isPro ? { pro: true } : {}),
+    });
+    const leaderGhost = recording("leader", leader.total);
+    const proGhost = recording("pro", pro.total, true);
+    const base = { leader, pro, proDay: false, leaderGhost, proGhost, day, seed, hard: false, daily: true };
+    eq(selectReplayGhost(base)?.id, "leader", "ordinary days replay the top run");
+    eq(selectReplayGhost({ ...base, proDay: true })?.id, "pro", "Beat the Pro days prefer the pro recording");
+    eq(selectReplayGhost({ ...base, proDay: true, proGhost: null }), null, "never fall back to the regular leader on a pro day");
+    eq(selectReplayGhost({ ...base, leaderGhost: recording("old", 2500) }), null, "reject an obsolete ghost even if its score is higher");
+    eq(selectReplayGhost({ ...base, leaderGhost: { ...leaderGhost, seed: seed + 1 } }), null, "reject a ghost from another course");
+    eq(selectReplayGhost({ ...base, leaderGhost: { ...leaderGhost, track: [0, 100, 500, 33, NaN, 500] } }), null, "reject malformed path samples");
+    eq(selectReplayGhost({ ...base, hard: true }), null, "reject the wrong difficulty");
+    eq(selectReplayGhost({ ...base, daily: false }), null, "random courses have no replayable daily ghost");
+    eq(selectReplayGhost({ ...base, leader: { ...leader, hard: undefined, daily: undefined } })?.id, "leader", "legacy entries default to normal daily settings");
   }],
 );

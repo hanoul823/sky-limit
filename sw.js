@@ -1,7 +1,7 @@
 // Offline cache for the hosted build.
 // Cache first, refresh in the background: the booth never waits on the network, and a venue
 // Wi-Fi login page (which answers every request with its own HTML) can never replace a game file.
-const CACHE = "skylimit-v7";
+const CACHE = "skylimit-v8";
 const FILES = [
   "./", "index.html", "board.html", "card.html", "css/style.css", "manifest.webmanifest", "assets/icon.svg", "assets/fonts/ChakraPetch-Bold.ttf", "assets/fonts/ChakraPetch-SemiBold.ttf",
   "js/main.js", "js/session.js", "js/scoring.js", "js/leaderboard.js", "js/bus.js", "js/initials.js",

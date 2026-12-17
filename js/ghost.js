@@ -13,9 +13,40 @@ export const GHOST_HZ = 30;
 
 /**
  * @typedef {{ day: string, seed: number, hard: boolean, id: string, initials: string, total: number,
- *   lastHits: number[], flickHits: number[], track: number[], pro?: boolean }} Ghost
+ *   lastHits: number[], flickHits: number[], track: number[], pro?: boolean,
+ *   trackWidth?: number, trackHeight?: number, trackDurationMs?: number }} Ghost
  * track is flat: [ms, x, y, ms, x, y, ...] with x and y in 0..1000 of the screen size.
  */
+
+/** @typedef {{ id: string, total: number, day: string, hard?: boolean, daily?: boolean, pro?: boolean } | null} ReplayEntry */
+
+/**
+ * Pick the current board leader's ghost, or the pro recording on a Beat the Pro day.
+ * A replay is only safe when its stored identity and course match the selected score.
+ * @param {{ leader: ReplayEntry, pro: ReplayEntry, proDay: boolean, leaderGhost: Ghost | null,
+ *   proGhost: Ghost | null, day: string, seed: number, hard: boolean, daily: boolean }} o
+ * @returns {Ghost | null}
+ */
+export function selectReplayGhost(o) {
+  if (!o.daily) return null;
+  const entry = o.proDay ? o.pro : o.leader;
+  const ghost = o.proDay ? o.proGhost : o.leaderGhost;
+  if (!entry || !ghost || entry.day !== o.day) return null;
+  if ((entry.hard === true) !== o.hard || (entry.daily !== false) !== o.daily) return null;
+  if (entry.id !== ghost.id || entry.total !== ghost.total || ghost.day !== o.day || ghost.seed !== o.seed) return null;
+  if (ghost.hard !== o.hard || (o.proDay && (entry.pro !== true || ghost.pro !== true))) return null;
+  if (!Array.isArray(ghost.track) || ghost.track.length < 6 || ghost.track.length % 3 !== 0) return null;
+  if ((ghost.trackWidth === undefined) !== (ghost.trackHeight === undefined)) return null;
+  if (ghost.trackWidth !== undefined && (!Number.isFinite(ghost.trackWidth) || ghost.trackWidth <= 0 || ghost.trackWidth > 10000)) return null;
+  if (ghost.trackHeight !== undefined && (!Number.isFinite(ghost.trackHeight) || ghost.trackHeight <= 0 || ghost.trackHeight > 10000)) return null;
+  if (ghost.trackDurationMs !== undefined && (!Number.isFinite(ghost.trackDurationMs) || ghost.trackDurationMs <= 0 || ghost.trackDurationMs > 120000)) return null;
+  for (let i = 0; i < ghost.track.length; i += 3) {
+    const [ms, x, y] = ghost.track.slice(i, i + 3);
+    if (!Number.isFinite(ms) || !Number.isFinite(x) || !Number.isFinite(y)) return null;
+    if (ms < 0 || (i > 0 && ms <= ghost.track[i - 3]) || x < 0 || x > 1000 || y < 0 || y > 1000) return null;
+  }
+  return ghost;
+}
 
 /** Collects the track-stage path while a run is played. */
 export class GhostRecorder {

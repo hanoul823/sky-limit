@@ -79,7 +79,7 @@ let ghost = null;
 let recorder = new GhostRecorder();
 /** @type {number[]} track path of the run that just finished */
 let lastRecording = [];
-let lastCourse = { seed: 0, daily: false, hard: false };
+let lastCourse = { seed: 0, daily: false, hard: false, trackWidth: 1280, trackHeight: 800, trackDurationMs: 25000 };
 let ghostTrack = { on: 0, total: 0 };
 let lastLiveAt = 0;
 let lastHudBest = "";
@@ -244,6 +244,7 @@ function startRun(withBot = false) {
   lastInputAt = performance.now();
   demoResult = false;
   setMode("play");
+  bus.post({ type: "live-start" });
   if (!bot) {
     music.start();
     lock.request();
@@ -264,7 +265,10 @@ function finishRun() {
   const sum = session.summary();
   lastSummary = sum;
   lastRecording = recorder.track;
-  lastCourse = { seed: session.seed, daily: session.daily, hard: session.hard };
+  lastCourse = {
+    seed: session.seed, daily: session.daily, hard: session.hard,
+    trackWidth: W, trackHeight: H, trackDurationMs: session.durations.track ?? 25000,
+  };
   bus.post({ type: "live-end", demo: !!bot, total: sum.total, rank: sum.rank });
   session = null;
   lock.release();
@@ -416,6 +420,7 @@ function saveScore(raw) {
     proStore.save({
       day: dayOf(entry.ts), seed: lastCourse.seed, hard: lastCourse.hard, id: entry.id, initials: entry.initials, pro: true,
       total: entry.total, lastHits: s.lasthit?.hitAt ?? [], flickHits: s.flick?.hitAt ?? [], track: lastRecording,
+      trackWidth: lastCourse.trackWidth, trackHeight: lastCourse.trackHeight, trackDurationMs: lastCourse.trackDurationMs,
     });
   }
   if (wasPro) {
@@ -427,6 +432,7 @@ function saveScore(raw) {
     ghostStore.save({
       day: dayOf(entry.ts), seed: lastCourse.seed, hard: lastCourse.hard, id: entry.id, initials: entry.initials,
       total: entry.total, lastHits: s.lasthit?.hitAt ?? [], flickHits: s.flick?.hitAt ?? [], track: lastRecording,
+      trackWidth: lastCourse.trackWidth, trackHeight: lastCourse.trackHeight, trackDurationMs: lastCourse.trackDurationMs,
     });
   }
   drawCardQR(entry, place, of);
@@ -612,7 +618,7 @@ function refreshOperator() {
 el("op-close").onclick = () => op.close();
 el("op-board").onclick = () => { void openBoard(); };
 el("op-course").onclick = () => { settings.daily = !settings.daily; postBoardSettings(); refreshOperator(); renderTitleBoard(); };
-el("op-motion").onclick = () => { settings.calm = !settings.calm; applyMotion(); refreshOperator(); };
+el("op-motion").onclick = () => { settings.calm = !settings.calm; applyMotion(); postBoardSettings(); refreshOperator(); };
 el("op-full").onclick = () => {
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   else document.documentElement.requestFullscreen?.().catch(() => {});
@@ -630,7 +636,7 @@ function updateEvent(patch) {
   renderTitleBoard();
 }
 function postBoardSettings() {
-  bus.post({ type: "settings", ...boardRunSettings() });
+  bus.post({ type: "settings", ...boardRunSettings(), calm: settings.calm });
 }
 el("op-pro").onclick = () => updateEvent({ proArmed: !eventCfg.proArmed });
 el("op-teams").onclick = () => updateEvent({ teamsOn: !eventCfg.teamsOn });
@@ -870,6 +876,7 @@ async function openBoard(auto = false) {
   const boardUrl = new URL("board.html", location.href);
   boardUrl.searchParams.set("hard", settings.hard ? "1" : "0");
   boardUrl.searchParams.set("course", settings.daily ? "daily" : "random");
+  if (settings.calm) boardUrl.searchParams.set("motion", "low");
   const w = window.open(boardUrl.href, "skylimit-board", features);
   boardOpened = !!w;
   if (!w) el("op-stats").textContent = "The browser blocked the leaderboard window. Allow pop-ups for this page, then try again.";
@@ -980,7 +987,7 @@ window.__skylimit = {
     }
     lastSummary = s.summary();
     lastRecording = rec.track;
-    lastCourse = { seed: s.seed, daily: s.daily, hard: s.hard };
+    lastCourse = { seed: s.seed, daily: s.daily, hard: s.hard, trackWidth: W, trackHeight: H, trackDurationMs: 25000 };
     proRun = eventCfg.proArmed; // same rule as a real run
     showResult(lastSummary, false);
     return lastSummary.total;

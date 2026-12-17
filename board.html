@@ -59,6 +59,9 @@
     .live .racing { font-size: 18px; color: var(--sky); margin-top: 4px; font-weight: 700; }
     .live .score { font-size: clamp(44px, 6vh, 64px); font-weight: 900; text-align: right; }
     .live .score small { display: block; font-size: 16px; color: var(--muted); letter-spacing: 0.12em; }
+    #highlight { margin-bottom: clamp(12px, 2.5vh, 28px); }
+    #highlight canvas { display: block; width: 100%; height: clamp(150px, 24vh, 240px); border-radius: 12px; background: #0b1428; }
+    #highlight-caption { margin-top: 8px; }
     .fs-hint { position: fixed; right: 16px; bottom: 12px; font-size: 14px; color: var(--muted); }
   </style>
 </head>
@@ -72,6 +75,11 @@
       <div><div class="tag idle" id="live-tag">WAITING FOR A CHALLENGER</div><div class="stage" id="live-stage">Step up and play</div></div>
       <div><div class="bar"><div id="live-fill"></div></div><div class="pace" id="live-pace"></div><div class="racing" id="live-racing"></div></div>
       <div class="score" id="live-score"></div>
+    </section>
+    <section class="panel hidden" id="highlight" aria-label="Today's highlight replay">
+      <h2>TRACK HIGHLIGHT</h2>
+      <canvas id="highlight-canvas" aria-label="Replay of today's leading Track run"></canvas>
+      <div class="muted" id="highlight-caption"></div>
     </section>
     <div class="grid">
       <section class="panel">
@@ -107,16 +115,28 @@
   <div class="fs-hint" id="fs-hint">Click anywhere for fullscreen</div>
   <div id="rec" class="rec hidden"><div class="big">NEW DAILY RECORD</div><div class="who" id="rec-who"></div></div>
   <script type="module">
-    import { Leaderboard, defaultStorage } from "./js/leaderboard.js";
+    import { Leaderboard, defaultStorage, dayOf } from "./js/leaderboard.js";
     import { createBus } from "./js/bus.js";
     import { setupOffline } from "./js/offline.js";
     import { loadEvent, proStats, teamStats, teamLeader, teamSplit } from "./js/event.js";
+    import { GhostStore, PRO_GHOST_KEY, selectReplayGhost, ghostPos } from "./js/ghost.js";
+    import { daySeed, stageSeed } from "./js/course.js";
+    import { mulberry32 } from "./js/rng.js";
+    import { TrackStage } from "./js/stages/track.js";
+    import { drawGhostCrosshair } from "./js/draw.js";
 
     const storage = defaultStorage();
     const board = new Leaderboard(storage);
+    const leaderGhosts = new GhostStore(storage);
+    const proGhosts = new GhostStore(storage, PRO_GHOST_KEY);
     const el = (id) => document.getElementById(id);
     const query = new URLSearchParams(location.search);
     let boardSettings = { hard: query.get("hard") === "1", daily: query.get("course") !== "random" };
+    const motionQuery = query.get("motion") === "low";
+    const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
+    /** @type {boolean | null} */
+    let remoteCalm = null;
+    const reducedMotion = () => remoteCalm ?? (motionQuery || motionPreference.matches);
 
     function fill(ol, list, highlightId) {
       ol.className = "board";
@@ -180,6 +200,99 @@
       }
     }
 
+    let highlightGhost = null;
+    let highlightStage = null;
+    let highlightStartedAt = 0;
+    let highlightFrame = 0;
+    let highlightChecked = false;
+    function stopHighlight() {
+      if (highlightFrame) cancelAnimationFrame(highlightFrame);
+      highlightFrame = 0;
+      highlightGhost = null;
+      highlightStage = null;
+      highlightChecked = false;
+      el("highlight").classList.add("hidden");
+    }
+    function startHighlight() {
+      if (highlightChecked || highlightGhost) return;
+      highlightChecked = true;
+      const day = dayOf(Date.now());
+      const seed = daySeed(day);
+      const today = board.today(boardSettings);
+      const ps = proStats(today);
+      const ghost = selectReplayGhost({
+        leader: board.topToday(1, boardSettings)[0] ?? null,
+        pro: ps?.pro ?? null,
+        proDay: !!ps, // before the pro has played, show today's leader instead
+        leaderGhost: boardSettings.daily ? leaderGhosts.load(day, seed, boardSettings.hard) : null,
+        proGhost: boardSettings.daily ? proGhosts.load(day, seed, boardSettings.hard) : null,
+        day, seed, hard: boardSettings.hard, daily: boardSettings.daily,
+      });
+      if (!ghost) return;
+      const width = Number.isFinite(ghost.trackWidth) && ghost.trackWidth > 0 ? ghost.trackWidth : 1280;
+      const height = Number.isFinite(ghost.trackHeight) && ghost.trackHeight > 0 ? ghost.trackHeight : 800;
+      const duration = Number.isFinite(ghost.trackDurationMs) && ghost.trackDurationMs > 0 ? ghost.trackDurationMs : 25000;
+      highlightGhost = ghost;
+      highlightStage = new TrackStage({
+        rng: mulberry32(stageSeed(ghost.seed, 2)), now: 0, w: width, h: height,
+        durationMs: duration, hard: ghost.hard,
+      });
+      highlightStartedAt = performance.now();
+      el("highlight-caption").textContent = `${ps ? "BEAT THE PRO · " : "TODAY'S #1 · "}${ghost.initials} · ${ghost.total}`;
+      el("highlight").classList.remove("hidden");
+      drawHighlight(highlightStartedAt);
+    }
+    function drawHighlight(now) {
+      if (!highlightGhost || !highlightStage) return;
+      const canvas = /** @type {HTMLCanvasElement} */ (el("highlight-canvas"));
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const pixelWidth = Math.max(1, Math.round(rect.width * dpr));
+      const pixelHeight = Math.max(1, Math.round(rect.height * dpr));
+      if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
+      if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
+      const g = canvas.getContext("2d");
+      if (!g) return;
+      const width = highlightStage.w;
+      const height = highlightStage.h;
+      const duration = highlightStage.duration;
+      const scale = Math.min(canvas.width / width, canvas.height / height);
+      const elapsed = reducedMotion() ? duration * 0.5 : (now - highlightStartedAt) % duration;
+      const stageTime = Math.min(duration, elapsed);
+      const firstMs = highlightGhost.track[0];
+      const lastMs = highlightGhost.track[highlightGhost.track.length - 3];
+      const pathTime = Math.max(firstMs, Math.min(lastMs, stageTime));
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.clearRect(0, 0, canvas.width, canvas.height);
+      g.fillStyle = "#0b1428";
+      g.fillRect(0, 0, canvas.width, canvas.height);
+      g.save();
+      g.translate((canvas.width - width * scale) / 2, (canvas.height - height * scale) / 2);
+      g.scale(scale, scale);
+      g.beginPath();
+      for (let i = 0; i <= 80; i++) {
+        const p = highlightStage.pos(duration * i / 80);
+        if (i === 0) g.moveTo(p.x, p.y); else g.lineTo(p.x, p.y);
+      }
+      g.strokeStyle = "rgba(142,197,255,0.2)";
+      g.lineWidth = 3;
+      g.stroke();
+      highlightStage.render(g, width, height, stageTime);
+      const p = ghostPos(highlightGhost.track, pathTime, width, height);
+      if (p) drawGhostCrosshair(g, p.x, p.y, highlightGhost.initials);
+      g.restore();
+      if (!reducedMotion()) highlightFrame = requestAnimationFrame(drawHighlight);
+      else highlightFrame = 0;
+    }
+    function refreshHighlightMotion() {
+      if (!highlightGhost) return;
+      if (highlightFrame) cancelAnimationFrame(highlightFrame);
+      highlightFrame = 0;
+      drawHighlight(performance.now());
+    }
+    motionPreference.addEventListener("change", refreshHighlightMotion);
+    window.addEventListener("resize", refreshHighlightMotion);
+
     let recTimer = 0;
     function celebrate(id) {
       const e = board.today(boardSettings).find((x) => x.id === id);
@@ -204,6 +317,8 @@
     // Live view of the run in progress, so the queue can watch.
     let liveAt = 0;
     let endUntil = 0;
+    let noLiveSince = Date.now();
+    let currentDay = dayOf(noLiveSince);
     function idle() {
       const best = board.topToday(1, boardSettings)[0];
       el("live-tag").textContent = "WAITING FOR A CHALLENGER";
@@ -217,7 +332,9 @@
     }
     function showLive(m) {
       liveAt = Date.now();
+      noLiveSince = 0;
       endUntil = 0;
+      stopHighlight();
       el("live-tag").textContent = m.demo ? "DEMO RUN" : m.pro ? "PRO RUN" : "NOW PLAYING";
       el("live-tag").className = "tag";
       el("live").classList.remove("idle");
@@ -231,7 +348,9 @@
     }
     function endLive(m) {
       liveAt = 0;
-      if (m.aborted || m.demo) { idle(); return; }
+      noLiveSince = Date.now();
+      stopHighlight();
+      if (m.aborted || m.demo) { endUntil = 0; idle(); return; }
       el("live-tag").textContent = "FINAL";
       el("live").classList.remove("idle");
       el("live-stage").textContent = m.rank || "";
@@ -244,21 +363,54 @@
     }
     setInterval(() => {
       const now = Date.now();
-      if (liveAt && now - liveAt > 4000) { liveAt = 0; idle(); }
+      const day = dayOf(now);
+      if (day !== currentDay) {
+        currentDay = day;
+        stopHighlight();
+        if (!liveAt && !endUntil) noLiveSince = now;
+        render();
+        if (!liveAt) idle();
+      }
+      if (liveAt && now - liveAt > 20000) {
+        noLiveSince = liveAt;
+        liveAt = 0;
+        idle();
+      }
       if (endUntil && now > endUntil) { endUntil = 0; idle(); }
+      if (!liveAt && !endUntil && noLiveSince && now - noLiveSince >= 20000) startHighlight();
     }, 1000);
 
     createBus((msg) => {
+      if (msg && msg.type === "live-start") {
+        liveAt = Date.now();
+        noLiveSince = 0;
+        endUntil = 0;
+        stopHighlight();
+        el("live-tag").textContent = "NOW PLAYING";
+        el("live-tag").className = "tag";
+        el("live").classList.remove("idle");
+        return;
+      }
       if (msg && msg.type === "live") { showLive(msg); return; }
       if (msg && msg.type === "live-end") { endLive(msg); return; }
       if (msg && msg.type === "settings") {
         boardSettings = { hard: msg.hard === true, daily: msg.daily === true };
+        if (typeof msg.calm === "boolean") remoteCalm = msg.calm;
+        stopHighlight();
+        if (!liveAt) noLiveSince = Date.now();
+        render();
+        if (!liveAt) idle();
+        return;
+      }
+      if (msg && msg.type === "refresh") {
+        stopHighlight();
+        if (!liveAt) noLiveSince = Date.now();
         render();
         if (!liveAt) idle();
         return;
       }
       render(msg && msg.type === "score" ? msg.id : undefined);
-      if (msg && msg.type === "score") { endUntil = 0; idle(); }
+      if (msg && msg.type === "score") { stopHighlight(); noLiveSince = Date.now(); endUntil = 0; idle(); }
       if (msg && msg.type === "score" && msg.record) celebrate(msg.id);
     }, storage);
     document.addEventListener("click", () => {
