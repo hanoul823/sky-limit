@@ -344,7 +344,9 @@ function showResult(sum, isDemo) {
   el("res-track").textContent = `${Math.round(sum.trackRatio * 100)}%`;
   const crowd = lastProfile.avg !== null;
   ["res-react-p", "res-acc-p", "res-track-p"].forEach((id, i) => {
-    el(id).textContent = crowd ? `${statText(lastProfile.statPct[i])} today` : "";
+    // "Room to climb" already reads as today's place, and with "today" it wraps in the tile
+    const t = statText(lastProfile.statPct[i]);
+    el(id).textContent = !crowd ? "" : t.includes("%") ? `${t} today` : t;
   });
   const pl = placeAmong(sum.total, others);
   const ps = proStats(todays);
