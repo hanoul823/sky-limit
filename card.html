@@ -32,7 +32,7 @@
   <script type="module">
     import { parseCard, playerType, placeText, statText } from "./js/profile.js";
     import { tipText } from "./js/coach.js";
-    import { momentShort } from "./js/moment.js";
+    import { momentText } from "./js/moment.js";
     import { proName } from "./js/event.js";
     import { rankFor } from "./js/scoring.js";
     import { drawRadar, drawStageIcon, COLORS, FONT, DISPLAY } from "./js/draw.js";
@@ -58,7 +58,8 @@
       g.fillStyle = bg;
       g.fillRect(0, 0, W, H);
       g.fillStyle = "rgba(255,255,255,0.05)";
-      for (const [x, y, r] of [[160, 1180, 140], [330, 1220, 110], [880, 260, 150], [990, 330, 100]]) {
+      // soft circles only in the margins, never behind a line of text
+      for (const [x, y, r] of [[20, 720, 130], [130, 800, 70], [1060, 960, 120], [930, 1040, 60]]) {
         g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
       }
       text("SKY", W / 2 - 4, 110, 84, COLORS.white, 900, "right");
@@ -91,7 +92,8 @@
         x += widths[i] + gap;
       });
       // A moment the fan beat the pro is worth more on a shared card than a coaching tip.
-      const vsPro = d.moment && d.pro ? `VS ${proName(d.pro)}: ${momentShort(d.moment)}` : "";
+      // the whole sentence names what was won, so a fan who lost overall doesn't read as the winner
+      const vsPro = d.moment && d.pro ? momentText(d.moment, proName(d.pro)) : "";
       const tip = vsPro || (tipText(d.tip) ? `COACH: ${tipText(d.tip)}` : "");
       if (tip) {
         // Two lines at a readable size: break at the word closest to the middle.

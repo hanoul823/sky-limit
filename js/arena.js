@@ -4,6 +4,18 @@
  * They stay dark and low-contrast so every target keeps its contrast against the background.
  */
 
+/** The time the tower's beacon last took back an escaped drone, on the performance.now() clock. */
+export const TOWER = { alarmAt: -Infinity };
+
+/**
+ * Where an escaped drone flies back to: the tower's beacon.
+ * @param {number} w
+ * @param {number} h
+ */
+export function towerPoint(w, h) {
+  return { x: w / 2, y: h * 0.36 - h * 0.1 - w * 0.022 * 1.07 };
+}
+
 /**
  * Last Hit: a lane running from a tower on the horizon toward the player.
  * @param {CanvasRenderingContext2D} g
@@ -56,27 +68,49 @@ export function drawLane(g, w, h, now) {
   }
   g.shadowBlur = 0;
 
-  // enemy tower on the horizon
-  const th = h * 0.08, tw = w * 0.02;
+  // Enemy tower on the horizon, with battlements, a lit window and a beacon. The drones come
+  // from it; one that gets away flies back in and sets the beacon flashing.
+  const th = h * 0.1, tw = w * 0.022, bh = tw * 0.32;
+  const alarm = now < TOWER.alarmAt ? 0 : Math.max(0, 1 - (now - TOWER.alarmAt) / 700);
   g.fillStyle = "#1A1436";
+  g.strokeStyle = `rgba(255,107,91,${0.35 + 0.55 * alarm})`;
+  g.lineWidth = 2;
   g.beginPath();
   g.moveTo(vx - tw, hy);
-  g.lineTo(vx - tw * 0.55, hy - th);
-  g.lineTo(vx + tw * 0.55, hy - th);
+  g.lineTo(vx - tw * 0.6, hy - th);
+  g.lineTo(vx - tw * 0.6, hy - th - bh);
+  g.lineTo(vx - tw * 0.2, hy - th - bh);
+  g.lineTo(vx - tw * 0.2, hy - th);
+  g.lineTo(vx + tw * 0.2, hy - th);
+  g.lineTo(vx + tw * 0.2, hy - th - bh);
+  g.lineTo(vx + tw * 0.6, hy - th - bh);
+  g.lineTo(vx + tw * 0.6, hy - th);
   g.lineTo(vx + tw, hy);
   g.closePath();
   g.fill();
+  g.stroke();
+  g.fillStyle = `rgba(255,107,91,${0.35 + 0.55 * alarm})`;
+  g.fillRect(vx - tw * 0.12, hy - th * 0.62, tw * 0.24, th * 0.26);
   const pulse = 0.6 + 0.4 * Math.sin(now / 400);
-  g.fillStyle = `rgba(255,107,91,${0.55 + 0.35 * pulse})`;
+  const by = hy - th - bh - tw * 0.75, gem = tw * (0.6 + 0.35 * alarm);
+  g.fillStyle = `rgba(255,107,91,${Math.min(1, 0.55 + 0.35 * pulse + alarm)})`;
   g.shadowColor = "#FF6B5B";
-  g.shadowBlur = 18 * pulse;
+  g.shadowBlur = 18 * pulse + 30 * alarm;
   g.beginPath();
-  g.moveTo(vx, hy - th - tw * 1.6);
-  g.lineTo(vx + tw * 0.6, hy - th - tw * 0.6);
-  g.lineTo(vx, hy - th + tw * 0.4);
-  g.lineTo(vx - tw * 0.6, hy - th - tw * 0.6);
+  g.moveTo(vx, by - gem);
+  g.lineTo(vx + gem * 0.6, by);
+  g.lineTo(vx, by + gem);
+  g.lineTo(vx - gem * 0.6, by);
   g.closePath();
   g.fill();
+  g.shadowBlur = 0;
+  if (alarm > 0) {
+    g.strokeStyle = `rgba(255,107,91,${alarm})`;
+    g.lineWidth = 2;
+    g.beginPath();
+    g.arc(vx, by, tw * (1 + 3 * (1 - alarm)), 0, Math.PI * 2);
+    g.stroke();
+  }
   g.restore();
 }
 

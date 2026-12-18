@@ -2,10 +2,12 @@
 import { range } from "../rng.js";
 import { lastHitScore, LAST_HIT_DAMAGE } from "../scoring.js";
 import { drawDrone, DISPLAY, MOTION } from "../draw.js";
-import { drawLane, drawHoverShadow } from "../arena.js";
+import { TOWER, drawLane, drawHoverShadow, towerPoint } from "../arena.js";
 
 /** Shortest time between two drones turning gold, so you can take one and still reach the next. */
 export const LAST_HIT_GAP_MS = 350;
+/** How long an escaped drone takes to fly back to the tower (ms). */
+const ESCAPE_MS = 520;
 
 /**
  * Word shown under each last hit.
@@ -178,6 +180,7 @@ export class LastHitStage {
         d.endAt = now;
         this.lost++;
         this.events.push({ type: "lost", ...this.pos(d) });
+        TOWER.alarmAt = now + ESCAPE_MS * 0.8; // the beacon flashes as the drone arrives
       }
     }
     if (t >= this.duration) this.done = true;
@@ -238,28 +241,38 @@ export class LastHitStage {
 
   /**
    * @param {CanvasRenderingContext2D} g
-   * @param {number} _w
-   * @param {number} _h
+   * @param {number} w
+   * @param {number} h
    * @param {number} now
    */
-  render(g, _w, _h, now) {
+  render(g, w, h, now) {
     const t = now - this.start;
     const r = this.radius();
     for (const d of this.drones) {
       if (d.spawnAt > t) continue;
-      const fade = d.state === "alive" ? Math.min(1, (t - d.spawnAt) / 250) : Math.max(0, 1 - (now - d.endAt) / 220);
+      const lost = d.state === "lost";
+      // an escaped drone flies back to the tower, shrinking into the distance
+      const k = lost ? Math.min(1, (now - d.endAt) / ESCAPE_MS) : 0;
+      const fade = d.state === "alive" ? Math.min(1, (t - d.spawnAt) / 250)
+        : lost ? 1 - k : Math.max(0, 1 - (now - d.endAt) / 220);
       if (fade <= 0) continue;
-      const p = this.pos(d);
+      let p = this.pos(d);
+      if (lost) {
+        const to = towerPoint(w, h), e = k * k;
+        p = { x: p.x + (to.x - p.x) * e, y: p.y + (to.y - p.y) * e };
+      }
       const open = d.state === "alive" && d.shownAt !== null;
       const left = open ? Math.max(0, 1 - (t - d.openAt) / (d.closeAt - d.openAt)) : 0;
-      drawHoverShadow(g, p.x, p.y, r, fade * (d.state === "lost" ? 0.4 : 1));
+      if (!lost) drawHoverShadow(g, p.x, p.y, r, fade);
       g.save();
       g.globalAlpha = fade;
-      // propellers speed up once the drone turns gold; the angle carries over so they don't jump
-      if (d.state !== "lost") d.rot += Math.min(100, now - (d.rotAt || now)) * (open ? 0.03 : 0.018) * MOTION.pace;
+      // propellers speed up once the drone turns gold, and race as it flies off; the angle carries
+      // over so they don't jump
+      const speed = lost ? 0.045 : open ? 0.03 : 0.018;
+      d.rot += Math.min(100, now - (d.rotAt || now)) * speed * MOTION.pace;
       d.rotAt = now;
-      drawDrone(g, p.x, p.y + Math.sin(now / 300 + d.fx * 9) * 3, r, this.hp(d, t) / 100, LAST_HIT_DAMAGE / 100, open, left,
-        now - d.earlyAt < 260, d.state === "lost", d.rot);
+      drawDrone(g, p.x, p.y + Math.sin(now / 300 + d.fx * 9) * 3 * (1 - k), r * (1 - 0.75 * k), this.hp(d, t) / 100,
+        LAST_HIT_DAMAGE / 100, open, left, now - d.earlyAt < 260, lost, d.rot);
       g.restore();
     }
     if (now - this.lastAt < 650) {

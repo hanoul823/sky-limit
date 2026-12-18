@@ -535,14 +535,6 @@ export function drawRadar(g, cx, cy, r, scores, avg, grow = 1) {
     const [x, y] = pt(i, 1);
     g.beginPath(); g.moveTo(cx, cy); g.lineTo(x, y); g.stroke();
   }
-  if (avg) {
-    g.setLineDash([6, 6]);
-    g.strokeStyle = COLORS.sky;
-    g.lineWidth = 2;
-    poly(avg.map((v) => v / 1000));
-    g.stroke();
-    g.setLineDash([]);
-  }
   const vals = scores.map((v) => Math.max(0.04, (v / 1000) * grow));
   poly(vals);
   g.fillStyle = "rgba(255,107,91,0.35)";
@@ -550,6 +542,18 @@ export function drawRadar(g, cx, cy, r, scores, avg, grow = 1) {
   g.strokeStyle = COLORS.coral;
   g.lineWidth = 3;
   g.stroke();
+  // today's average goes on top, or the player's fill and outline hide it where they overlap
+  if (avg) {
+    g.setLineDash([7, 5]);
+    g.strokeStyle = COLORS.sky;
+    g.lineWidth = 2.5;
+    g.shadowColor = "rgba(0,0,0,0.6)";
+    g.shadowBlur = 3;
+    poly(avg.map((v) => v / 1000));
+    g.stroke();
+    g.setLineDash([]);
+    g.shadowBlur = 0;
+  }
   vals.forEach((v, i) => {
     const [x, y] = pt(i, v);
     g.fillStyle = COLORS.white;

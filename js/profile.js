@@ -44,13 +44,14 @@ export function statTopPct(scores, today) {
 
 /**
  * How a per-stat place reads on screen. The bottom half sees how many they are ahead of
- * instead of "Top 100%", which reads like a win to some and a joke to others.
+ * ("Beat 36%") instead of "Top 100%", which reads like a win to some and a joke to others.
  * @param {number} pct from statTopPct, 1..100
  */
 export function statText(pct) {
   if (pct <= 50) return `Top ${pct}%`;
   const ahead = 100 - pct;
-  return ahead >= 1 ? `Ahead of ${ahead}%` : "Room to climb";
+  // short enough to stay on one line in a result tile, like "Top 10% today"
+  return ahead >= 1 ? `Beat ${ahead}%` : "Room to climb";
 }
 
 /**

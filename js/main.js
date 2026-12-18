@@ -791,7 +791,7 @@ function drawIntro(s, now) {
   drawCenteredText(g, C.title, W / 2, top + 118, 104, COLORS.white);
   const hint = C === TrackStage && s.follow ? `The starship flies ${s.follow.who}'s line. Shadow their hand.` : C.hint;
   drawCenteredText(g, hint, W / 2, top + 200, 30, "rgba(255,255,255,0.85)");
-  drawIntroLegend(C, W / 2, top + 112, now);
+  drawIntroLegend(C, W / 2, top + 102, now);
   g.restore();
   // countdown inside a ring that empties
   const step = INTRO_MS / 3;
@@ -850,7 +850,8 @@ function drawIntroLegend(C, cx, cy, now) {
     drawGlider(g, cx + dx, cy, 30, -0.3, true);
     labels = [["FOLLOW", "rgba(255,255,255,0.75)"], ["LOCK", COLORS.mint]];
   }
-  labels.forEach(([t, color], i) => drawCenteredText(g, t, cx + (i ? dx : -dx), cy + 60, 20, color));
+  // labels sit under the pictures with a clear gap above the hint line
+  labels.forEach(([t, color], i) => drawCenteredText(g, t, cx + (i ? dx : -dx), cy + 52, 20, color));
 }
 
 function updateHud() {
@@ -867,8 +868,10 @@ function stageEvents() {
   const st = session?.stage;
   if (!(st instanceof LastHitStage)) return;
   for (const e of st.drainEvents()) {
+    // the drone you didn't finish gets away to its tower: say so, in words and sound
     fx.burst(e.x, e.y, "rgba(255,255,255,0.5)", 8, 200);
-    fx.text(e.x, e.y - 50, "LOST", COLORS.dim, 22);
+    fx.text(e.x, e.y - 50, "ESCAPED", COLORS.coralSoft, 24);
+    sfx.escape();
   }
 }
 

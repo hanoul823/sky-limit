@@ -59,7 +59,7 @@ After each run the result screen gives one tip, read from what you did. The tip 
 
 ## Skill card
 
-The result screen draws a three-axis radar of your stage scores over today's average and names your player type: Lightning (last hit), Sharpshooter (flick), Skyhawk (tracking) or All-Rounder. Each stat shows where it places today ("Top 14% today" in the top half, "Ahead of 36% today" below it), and the total shows your place among today's players ("#3 of 41 players today").
+The result screen draws a three-axis radar of your stage scores over today's average and names your player type: Lightning (last hit), Sharpshooter (flick), Skyhawk (tracking) or All-Rounder. Each stat shows where it places today ("Top 14% today" in the top half, "Beat 36% today" below it), and the total shows your place among today's players ("#3 of 41 players today").
 
 After you save, a QR code links to `card.html`, which redraws the card on your phone so you can save or share it. The scores travel in the part of the link after `#`, which browsers never send to a server, so the booth stores nothing about visitors online. The QR encoder is written in this repo and checked against the published Reed-Solomon example and the standard's format and version tables.
 

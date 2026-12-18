@@ -101,6 +101,8 @@ export class Sfx {
     this.tone(523, 0.11, "square", 0.09);
     setTimeout(() => this.tone(392, 0.16, "square", 0.09), 120);
   }
+  /** A drone getting away: a short falling whistle, quieter than a miss. */
+  escape() { this.tone(900, 0.22, "sine", 0.06, 300); }
   miss() { this.tone(180, 0.12, "sawtooth", 0.08, 120); }
   go() { this.tone(660, 0.07, "square", 0.12); }
   stage() { this.tone(440, 0.12, "triangle", 0.15, 880); }

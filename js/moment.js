@@ -55,17 +55,6 @@ export function momentText(m, who) {
   return `You stayed on ${who}'s hand for ${(m.a / 10).toFixed(1)} s straight.`;
 }
 
-/**
- * The same moment without the pro's name, for the card line that already starts with it.
- * @param {Moment | null} m
- */
-export function momentShort(m) {
-  if (!m) return "";
-  if (m.code === "stage") return `won ${STAGE_NAMES[m.a]}, ${m.b} to ${m.c}.`;
-  if (m.code === "lead") return `${m.b} ${m.a === 0 ? "CS" : m.b === 1 ? "hit" : "hits"} ahead, ${m.c} s into ${STAGE_NAMES[m.a]}.`;
-  return `${(m.a / 10).toFixed(1)} s straight on the pro's hand.`;
-}
-
 /** @param {Moment} m */
 export function encodeMoment(m) {
   return `${m.code}-${m.a}-${m.b}-${m.c}`;

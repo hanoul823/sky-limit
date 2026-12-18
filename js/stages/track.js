@@ -207,7 +207,10 @@ export class TrackStage {
     }
     g.restore();
     drawGlider(g, a.x, a.y, this.radius(), Math.atan2(b.y - a.y, b.x - a.x), this.locked);
-    if (this.follow && this.onHand) drawCenteredText(g, `${this.follow.who}'S HAND`, a.x, a.y - this.radius() - 22, 16, "rgba(255,255,255,0.8)");
+    if (this.follow && this.onHand) {
+      // above the lock reticle's top tick (1.5 radii plus 11 px) when the reticle sits on the ship
+      drawCenteredText(g, `${this.follow.who}'S HAND`, a.x, a.y - this.radius() * 1.5 - 26, 16, "rgba(255,255,255,0.8)");
+    }
   }
 }
 

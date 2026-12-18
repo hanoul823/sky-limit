@@ -132,7 +132,14 @@ dialog#operator h2 { margin: 0; }
 .event-note .chip.team b { background: var(--sky); }
 .team-pick { display: flex; gap: 12px; align-items: center; justify-content: center; margin-top: 14px; }
 .team-pick button.team { min-width: 130px; font-weight: 800; letter-spacing: 0.08em; }
-.team-pick button.team.on { background: var(--sky); border-color: var(--sky); color: var(--ink-deep); }
+/* Each side keeps its own color, the same as on the second screen's tug-of-war: first coral,
+   second sky. The picked side is tinted and ticked rather than filled, so it doesn't look like
+   a second Save button. */
+.team-pick #team-0 { border-color: rgba(255,107,91,0.5); }
+.team-pick #team-1 { border-color: rgba(142,197,255,0.5); }
+.team-pick #team-0.on { background: rgba(255,107,91,0.22); border: 2px solid var(--coral); color: var(--coral); }
+.team-pick #team-1.on { background: rgba(142,197,255,0.22); border: 2px solid var(--sky); color: var(--sky); }
+.team-pick button.team.on::before { content: "✓ "; }
 .hud-best { font-size: 18px; }
 .coach { display: flex; gap: 10px; align-items: baseline; text-align: left; background: rgba(255,107,91,0.12);
   border-left: 4px solid var(--coral); border-radius: 10px; padding: 10px 14px; margin: 0 0 14px; font-size: 17px; line-height: 1.35; }

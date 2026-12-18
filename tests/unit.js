@@ -355,7 +355,7 @@ tests.push(
     eq(statTopPct([900, 900, 900], today).join(","), "25,25,25", "tie with the best counts as first");
     eq(statText(25), "Top 25%");
     eq(statText(50), "Top 50%");
-    eq(statText(64), "Ahead of 36%", "the bottom half sees who they beat");
+    eq(statText(64), "Beat 36%", "the bottom half sees who they beat");
     eq(statText(100), "Room to climb", "never 'Top 100%'");
     eq(/** @type {number[]} */ (crowdAverage(today)).join(","), "500,500,500");
     eq(crowdAverage([]), null);
@@ -442,7 +442,7 @@ import { closeOperatorOnTitle, gameKeyboardBlocked } from "../js/operator.js";
 import { COLORS } from "../js/draw.js";
 import { Bot } from "../js/bot.js";
 import { FOLLOW_MAX_DEV, followPoint, followWeight } from "../js/stages/track.js";
-import { beatMoment, momentText, momentShort, encodeMoment, parseMoment } from "../js/moment.js";
+import { beatMoment, momentText, encodeMoment, parseMoment } from "../js/moment.js";
 
 /** Machado et al. (2009) full-severity color vision deficiency matrices, linear RGB. */
 const CVD = {
@@ -928,8 +928,9 @@ tests.push(
     eq(JSON.stringify(d?.moment), JSON.stringify(m));
     eq(d?.pro, "ZED");
     eq(parseMoment(encodeMoment(m))?.c, 14);
-    eq(momentShort(m), "2 hits ahead, 14 s into Flick.", "the card line names the pro once");
-    eq(momentShort({ code: "stage", a: 2, b: 800, c: 700 }), "won Track, 800 to 700.");
+    eq(momentText(m, "PRO ZED"), "14 s into Flick you were 2 hits ahead of PRO ZED.");
+    eq(momentText({ code: "stage", a: 2, b: 800, c: 700 }, "PRO ZED"), "You beat PRO ZED at Track: 800 to 700.",
+      "the card says which stage was won, so a fan who lost overall doesn't read as the winner");
     for (const bad of ["", "lead-1-2", "lead-5-2-14", "stage-1-2000-5", "streak-0-0-0", "boom-1-1-1", "lead-1-x-3"]) eq(parseMoment(bad), null, bad);
     const plain = parseCard(cardUrl("https://example.test/card.html", {
       initials: "ABC", total: 1800, scores: [600, 600, 600], place: 3, of: 10, statPct: [20, 30, 40], day: "2027-01-05" }).split("#")[1]);
