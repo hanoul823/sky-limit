@@ -621,9 +621,10 @@ export function drawLockReticle(g, x, y, r, locked) {
   g.fill();
   if (locked) {
     g.font = `700 ${Math.round(Math.max(12, r * 0.38))}px ${DISPLAY}`;
+    // under the bottom-right corner, clear of the label the track stage puts above the ship
     g.textAlign = "left";
-    g.textBaseline = "bottom";
-    g.fillText("LOCK", d - len, -d - 4);
+    g.textBaseline = "top";
+    g.fillText("LOCK", d - len, d + 5);
   }
   g.restore();
 }
