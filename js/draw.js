@@ -15,6 +15,9 @@ export const COLORS = {
 /** Gold marks a drone you can finish now. */
 export const GOLD = "#FFD36B";
 
+/** Reduced motion for the drawings: propellers stop and allies stop waving. Set from the game's motion setting. */
+export const MOTION = { calm: false };
+
 export const FONT = `"Segoe UI", "Helvetica Neue", Arial, sans-serif`;
 /** Display face for big canvas text (bundled in assets/fonts, SIL OFL). */
 export const DISPLAY = `"Chakra Petch", ${FONT}`;
@@ -46,16 +49,19 @@ export function drawCenteredText(g, text, x, y, size, color) {
  * @param {number} x
  * @param {number} y
  * @param {number} r
- * @param {number} lifeLeft 0..1
+ * @param {number} lifeLeft 0..1, the timer ring; 0 draws no ring
+ * @param {number} [age] ms since it peeked out: the eye snaps open over the first 160 ms
  */
-export function drawEnemy(g, x, y, r, lifeLeft) {
+export function drawEnemy(g, x, y, r, lifeLeft, age = Infinity) {
   g.save();
   g.translate(x, y);
-  g.strokeStyle = "rgba(255,255,255,0.85)";
-  g.lineWidth = 4;
-  g.beginPath();
-  g.arc(0, 0, r + 8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * lifeLeft);
-  g.stroke();
+  if (lifeLeft > 0) {
+    g.strokeStyle = "rgba(255,255,255,0.85)";
+    g.lineWidth = 4;
+    g.beginPath();
+    g.arc(0, 0, r + 8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * lifeLeft);
+    g.stroke();
+  }
   // Spiky body: ten points, the two at the top drawn longer as horns.
   const spikes = 10;
   g.beginPath();
@@ -80,19 +86,30 @@ export function drawEnemy(g, x, y, r, lifeLeft) {
   g.lineWidth = Math.max(1.5, r * 0.06);
   g.lineJoin = "round";
   g.stroke();
-  // One big yellow eye with a slit pupil.
-  g.fillStyle = "#FFE27A";
-  g.beginPath();
-  g.ellipse(0, -r * 0.1, r * 0.36, r * 0.28, 0, 0, Math.PI * 2);
-  g.fill();
-  g.fillStyle = "#1A0208";
-  g.beginPath();
-  g.ellipse(0, -r * 0.1, r * 0.075, r * 0.25, 0, 0, Math.PI * 2);
-  g.fill();
-  g.fillStyle = COLORS.white;
-  g.beginPath();
-  g.arc(r * 0.14, -r * 0.2, r * 0.05, 0, Math.PI * 2);
-  g.fill();
+  // One big yellow eye with a slit pupil. It snaps open as the monster peeks out.
+  const eye = MOTION.calm ? 1 : Math.min(1, Math.max(0, age / 160));
+  if (eye < 0.15) {
+    g.strokeStyle = "#1A0208";
+    g.lineWidth = Math.max(2, r * 0.07);
+    g.lineCap = "round";
+    g.beginPath();
+    g.moveTo(-r * 0.32, -r * 0.1);
+    g.quadraticCurveTo(0, -r * 0.02, r * 0.32, -r * 0.1);
+    g.stroke();
+  } else {
+    g.fillStyle = "#FFE27A";
+    g.beginPath();
+    g.ellipse(0, -r * 0.1, r * 0.36, r * 0.28 * eye, 0, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = "#1A0208";
+    g.beginPath();
+    g.ellipse(0, -r * 0.1, r * 0.075, r * 0.25 * eye, 0, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = COLORS.white;
+    g.beginPath();
+    g.arc(r * 0.14, -r * 0.2 * eye, r * 0.05, 0, Math.PI * 2);
+    g.fill();
+  }
   // A wide mouth with fangs.
   g.fillStyle = "#2A0612";
   g.beginPath();
@@ -119,8 +136,10 @@ export function drawEnemy(g, x, y, r, lifeLeft) {
  * @param {number} x
  * @param {number} y
  * @param {number} r
+ * @param {number} [wave] -1..1, how far the raised hands lean to the side
  */
-export function drawAlly(g, x, y, r) {
+export function drawAlly(g, x, y, r, wave = 0) {
+  const sway = MOTION.calm ? 0 : wave * r * 0.14;
   g.save();
   g.translate(x, y);
   g.fillStyle = COLORS.sky;
@@ -148,14 +167,14 @@ export function drawAlly(g, x, y, r) {
   g.beginPath();
   g.moveTo(-r * 0.2, r * 0.12);
   g.lineTo(-r * 0.5, -r * 0.18);
-  g.lineTo(-r * 0.5, -r * 0.5);
+  g.lineTo(-r * 0.5 + sway, -r * 0.5);
   g.moveTo(r * 0.2, r * 0.12);
   g.lineTo(r * 0.5, -r * 0.18);
-  g.lineTo(r * 0.5, -r * 0.5);
+  g.lineTo(r * 0.5 + sway, -r * 0.5);
   g.stroke();
   for (const side of [-1, 1]) {
     g.beginPath();
-    g.arc(side * r * 0.5, -r * 0.56, r * 0.11, 0, Math.PI * 2);
+    g.arc(side * r * 0.5 + sway * 1.2, -r * 0.56, r * 0.11, 0, Math.PI * 2);
     g.fill();
   }
   // Head and shoulders.
@@ -185,7 +204,6 @@ export function drawAlly(g, x, y, r) {
  * @param {boolean} locked
  */
 export function drawGlider(g, x, y, r, angle, locked) {
-  const lit = locked ? COLORS.mint : COLORS.coral;
   g.save();
   g.translate(x, y);
   g.strokeStyle = locked ? COLORS.mint : "rgba(255,255,255,0.5)";
@@ -194,6 +212,19 @@ export function drawGlider(g, x, y, r, angle, locked) {
   g.arc(0, 0, r * 1.1, 0, Math.PI * 2);
   g.stroke();
   g.rotate(angle);
+  drawShip(g, r, locked);
+  g.restore();
+}
+
+/**
+ * The starship itself, nose along +x, in the caller's frame.
+ * @param {CanvasRenderingContext2D} g
+ * @param {number} r
+ * @param {boolean} locked
+ */
+function drawShip(g, r, locked) {
+  const lit = locked ? COLORS.mint : COLORS.coral;
+  g.save();
   // engine flame out of the tail
   const flame = g.createLinearGradient(-r * 0.5, 0, -r * 1.05, 0);
   flame.addColorStop(0, "#FFFFFF");
@@ -270,8 +301,9 @@ export function drawGlider(g, x, y, r, angle, locked) {
  * @param {number} left 0..1 of the gold window left
  * @param {boolean} early just clicked too early
  * @param {boolean} lost taken by the lane
+ * @param {number} [spin] propeller angle in radians
  */
-export function drawDrone(g, x, y, r, hp, notch, open, left, early, lost) {
+export function drawDrone(g, x, y, r, hp, notch, open, left, early, lost, spin = 0) {
   g.save();
   g.translate(x, y);
   // dark backing so the drone and its bar read the same over clouds and open sky
@@ -284,7 +316,39 @@ export function drawDrone(g, x, y, r, hp, notch, open, left, early, lost) {
     g.arc(0, -r * 0.2, r * 1.9, 0, Math.PI * 2);
     g.fill();
   }
-  // A quadcopter seen from above: four arms out to four propellers around a body with a camera eye.
+  drawQuad(g, r, open, lost, spin);
+  if (open) {
+    // closing ring: how long the window stays open
+    g.strokeStyle = GOLD;
+    g.lineWidth = 4;
+    g.shadowColor = GOLD;
+    g.shadowBlur = 14;
+    g.beginPath();
+    g.arc(0, 0, r * (1.45 + 0.45 * left), 0, Math.PI * 2);
+    g.stroke();
+    g.shadowBlur = 0;
+  }
+  // health bar
+  const bw = r * 2.2, bh = Math.max(9, r * 0.28), by = -r * 1.55;
+  g.fillStyle = "rgba(11,20,40,0.85)";
+  g.fillRect(-bw / 2 - 2, by - 2, bw + 4, bh + 4);
+  g.fillStyle = open ? GOLD : early ? COLORS.coral : COLORS.white;
+  g.fillRect(-bw / 2, by, bw * Math.max(0, Math.min(1, hp)), bh);
+  g.fillStyle = "rgba(11,20,40,0.9)";
+  g.fillRect(-bw / 2 + bw * notch - 1.5, by - 3, 3, bh + 6);
+  g.restore();
+}
+
+/**
+ * The quadcopter seen from above, centered in the caller's frame: four arms out to four propellers
+ * around a body with a camera eye.
+ * @param {CanvasRenderingContext2D} g
+ * @param {number} r
+ * @param {boolean} open
+ * @param {boolean} lost
+ * @param {number} spin propeller angle in radians
+ */
+function drawQuad(g, r, open, lost, spin) {
   const arm = lost ? "rgba(255,255,255,0.3)" : "#6B5BB0";
   const rotors = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sy]) => ({ x: sx * r * 0.74, y: sy * r * 0.6 }));
   g.strokeStyle = arm;
@@ -302,7 +366,8 @@ export function drawDrone(g, x, y, r, hp, notch, open, left, early, lost) {
     g.arc(p.x, p.y, r * 0.42, 0, Math.PI * 2);
     g.fill();
     g.stroke();
-    const a = (i * Math.PI) / 3 + 0.4;
+    // neighbors turn opposite ways, like a real quadcopter
+    const a = (i * Math.PI) / 3 + 0.4 + (i === 0 || i === 3 ? spin : -spin);
     g.strokeStyle = lost ? "rgba(255,255,255,0.3)" : "rgba(255,255,255,0.75)";
     g.lineWidth = Math.max(2, r * 0.07);
     g.beginPath();
@@ -331,26 +396,6 @@ export function drawDrone(g, x, y, r, hp, notch, open, left, early, lost) {
   g.beginPath();
   g.arc(0, r * 0.02, r * 0.17, 0, Math.PI * 2);
   g.fill();
-  if (open) {
-    // closing ring: how long the window stays open
-    g.strokeStyle = GOLD;
-    g.lineWidth = 4;
-    g.shadowColor = GOLD;
-    g.shadowBlur = 14;
-    g.beginPath();
-    g.arc(0, 0, r * (1.45 + 0.45 * left), 0, Math.PI * 2);
-    g.stroke();
-    g.shadowBlur = 0;
-  }
-  // health bar
-  const bw = r * 2.2, bh = Math.max(9, r * 0.28), by = -r * 1.55;
-  g.fillStyle = "rgba(11,20,40,0.85)";
-  g.fillRect(-bw / 2 - 2, by - 2, bw + 4, bh + 4);
-  g.fillStyle = open ? GOLD : early ? COLORS.coral : COLORS.white;
-  g.fillRect(-bw / 2, by, bw * Math.max(0, Math.min(1, hp)), bh);
-  g.fillStyle = "rgba(11,20,40,0.9)";
-  g.fillRect(-bw / 2 + bw * notch - 1.5, by - 3, 3, bh + 6);
-  g.restore();
 }
 
 /**
@@ -532,6 +577,80 @@ export function drawCrosshair(g, x, y, fire = 0) {
   g.beginPath();
   g.arc(0, 0, 2.2, 0, Math.PI * 2);
   g.fill();
+  g.restore();
+}
+
+/**
+ * The player's aim in the track stage: four lock-on corners around the crosshair point, wide enough
+ * that the starship stays in plain view inside them. The corners close in and turn mint while on target.
+ * @param {CanvasRenderingContext2D} g
+ * @param {number} x
+ * @param {number} y
+ * @param {number} r the starship's radius
+ * @param {boolean} locked
+ */
+export function drawLockReticle(g, x, y, r, locked) {
+  const d = r * (locked ? 1.3 : 1.5);
+  const len = r * 0.45;
+  g.save();
+  g.translate(x, y);
+  g.shadowColor = locked ? COLORS.mint : "rgba(0,0,0,0.65)";
+  g.shadowBlur = locked ? 10 : 4;
+  g.strokeStyle = locked ? COLORS.mint : COLORS.white;
+  g.lineWidth = 3;
+  g.lineCap = "square";
+  g.beginPath();
+  for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    g.moveTo(sx * d, sy * (d - len));
+    g.lineTo(sx * d, sy * d);
+    g.lineTo(sx * (d - len), sy * d);
+  }
+  g.stroke();
+  // short ticks at the edges and a dot in the middle mark the exact point
+  g.lineWidth = 2;
+  g.beginPath();
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    g.moveTo(dx * (d + 3), dy * (d + 3));
+    g.lineTo(dx * (d + 11), dy * (d + 11));
+  }
+  g.stroke();
+  g.shadowBlur = 0;
+  g.fillStyle = locked ? COLORS.mint : COLORS.coral;
+  g.beginPath();
+  g.arc(0, 0, 2.5, 0, Math.PI * 2);
+  g.fill();
+  if (locked) {
+    g.font = `700 ${Math.round(Math.max(12, r * 0.38))}px ${DISPLAY}`;
+    g.textAlign = "left";
+    g.textBaseline = "bottom";
+    g.fillText("LOCK", d - len, -d - 4);
+  }
+  g.restore();
+}
+
+/**
+ * The small picture for a stage on the result screen and the phone card: a drone, a monster, a starship.
+ * @param {CanvasRenderingContext2D} g
+ * @param {number} stage 0 Last Hit, 1 Flick, 2 Track
+ * @param {number} x
+ * @param {number} y
+ * @param {number} r
+ */
+export function drawStageIcon(g, stage, x, y, r) {
+  if (stage === 1) {
+    drawEnemy(g, x, y, r * 0.85, 0);
+    return;
+  }
+  g.save();
+  g.translate(x, y);
+  if (stage === 0) {
+    drawQuad(g, r * 0.78, false, false, 0);
+  } else {
+    g.rotate(-0.6);
+    g.shadowColor = COLORS.white;
+    g.shadowBlur = 8;
+    drawShip(g, r * 0.95, false);
+  }
   g.restore();
 }
 

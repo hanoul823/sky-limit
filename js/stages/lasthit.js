@@ -1,7 +1,7 @@
 // @ts-check
 import { range } from "../rng.js";
 import { lastHitScore, LAST_HIT_DAMAGE } from "../scoring.js";
-import { drawDrone, DISPLAY } from "../draw.js";
+import { drawDrone, DISPLAY, MOTION } from "../draw.js";
 import { drawLane, drawHoverShadow } from "../arena.js";
 
 /** Shortest time between two drones turning gold, so you can take one and still reach the next. */
@@ -255,7 +255,7 @@ export class LastHitStage {
       g.save();
       g.globalAlpha = fade;
       drawDrone(g, p.x, p.y + Math.sin(now / 300 + d.fx * 9) * 3, r, this.hp(d, t) / 100, LAST_HIT_DAMAGE / 100, open, left,
-        now - d.earlyAt < 260, d.state === "lost");
+        now - d.earlyAt < 260, d.state === "lost", d.state === "lost" || MOTION.calm ? 0 : now * (open ? 0.03 : 0.018));
       g.restore();
     }
     if (now - this.lastAt < 650) {

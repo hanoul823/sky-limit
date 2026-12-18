@@ -197,8 +197,8 @@ export class FlickStage {
     if (t) {
       const p = this.targetPos(t, now);
       const left = Math.max(0, 1 - (now - t.born) / t.life);
-      if (t.kind === "enemy") drawEnemy(g, p.x, p.y, t.r, left);
-      else drawAlly(g, p.x, p.y, t.r);
+      if (t.kind === "enemy") drawEnemy(g, p.x, p.y, t.r, left, now - t.born);
+      else drawAlly(g, p.x, p.y, t.r, Math.sin((now - t.born) / 70));
     }
     // Cover is drawn last so a target sliding out is partly hidden behind it.
     for (const c of this.covers()) drawCover(g, c.x, c.y, c.w, c.h);

@@ -7,6 +7,8 @@ import { DISPLAY } from "./draw.js";
  */
 export const MAX_PARTICLES = 400;
 export const MAX_TEXTS = 16;
+export const MAX_RINGS = 8;
+const FLASH_MS = 320;
 
 export class Fx {
   constructor() {
@@ -16,6 +18,11 @@ export class Fx {
     this.next = 0;
     this.t = Array.from({ length: MAX_TEXTS }, () => ({ alive: false, x: 0, y: 0, text: "", color: "", size: 0, age: 0, life: 0 }));
     this.nextText = 0;
+    this.rings = Array.from({ length: MAX_RINGS }, () => ({ alive: false, x: 0, y: 0, color: "", radius: 0, age: 0, life: 0 }));
+    this.nextRing = 0;
+    /** Full-screen tint after hitting an ally: color and ms left. */
+    this.flashColor = "";
+    this.flashLeft = 0;
     this.shakeAmp = 0;
     this.shakeX = 0;
     this.shakeY = 0;
@@ -48,6 +55,47 @@ export class Fx {
         size: 2 + Math.random() * 3, color, gravity: 300, spin: 0, rot: 0, rect: false,
       });
     }
+  }
+
+  /**
+   * Pieces that tumble away and fall, such as a drone's propellers.
+   * @param {number} x
+   * @param {number} y
+   * @param {string} color
+   * @param {number} n
+   * @param {number} size px
+   */
+  debris(x, y, color, n = 4, size = 14) {
+    for (let i = 0; i < n; i++) {
+      const a = (Math.PI * 2 * i) / n + Math.PI / 4 + (Math.random() - 0.5) * 0.5;
+      const v = (this.calm ? 120 : 260) * (0.7 + Math.random() * 0.6);
+      Object.assign(this.slot(), {
+        alive: true, x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 120, life: 650, age: 0,
+        size, color, gravity: 900, spin: this.calm ? 0 : (Math.random() < 0.5 ? -1 : 1) * (14 + Math.random() * 8), rot: a, rect: true,
+      });
+    }
+  }
+
+  /**
+   * A ring that grows out from a point and fades.
+   * @param {number} x
+   * @param {number} y
+   * @param {string} color
+   * @param {number} radius px it grows to
+   */
+  ring(x, y, color, radius = 60) {
+    const s = this.rings[this.nextRing];
+    this.nextRing = (this.nextRing + 1) % MAX_RINGS;
+    Object.assign(s, { alive: true, x, y, color, radius, age: 0, life: 320 });
+  }
+
+  /**
+   * Tint the edges of the screen for a moment. Reduced motion keeps it faint.
+   * @param {string} color an rgb() color
+   */
+  flash(color) {
+    this.flashColor = color;
+    this.flashLeft = FLASH_MS;
   }
 
   /**
@@ -117,6 +165,12 @@ export class Fx {
       q.age += dt;
       if (q.age >= q.life) q.alive = false;
     }
+    for (const q of this.rings) {
+      if (!q.alive) continue;
+      q.age += dt;
+      if (q.age >= q.life) q.alive = false;
+    }
+    this.flashLeft = Math.max(0, this.flashLeft - dt);
     this.shakeAmp *= Math.pow(0.0015, s); // fast decay
     if (this.shakeAmp < 0.3) this.shakeAmp = 0;
     this.shakeX = (Math.random() - 0.5) * 2 * this.shakeAmp;
@@ -126,6 +180,17 @@ export class Fx {
   /** @param {CanvasRenderingContext2D} g */
   render(g) {
     g.save();
+    for (const q of this.rings) {
+      if (!q.alive) continue;
+      const k = q.age / q.life;
+      g.globalAlpha = 1 - k;
+      g.strokeStyle = q.color;
+      g.lineWidth = 2 + 5 * (1 - k);
+      g.beginPath();
+      g.arc(q.x, q.y, q.radius * (0.35 + 0.65 * (1 - Math.pow(1 - k, 2))), 0, Math.PI * 2);
+      g.stroke();
+    }
+    g.globalAlpha = 1;
     for (const q of this.p) {
       if (!q.alive) continue;
       g.globalAlpha = 1 - q.age / q.life;
@@ -157,6 +222,24 @@ export class Fx {
     g.restore();
   }
 
+  /**
+   * The edge tint, drawn over everything in screen pixels.
+   * @param {CanvasRenderingContext2D} g
+   */
+  renderFlash(g) {
+    if (this.flashLeft <= 0) return;
+    const k = this.flashLeft / FLASH_MS;
+    const w = g.canvas.width, h = g.canvas.height;
+    g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    const v = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.25, w / 2, h / 2, Math.hypot(w, h) / 2);
+    v.addColorStop(0, this.flashColor.replace("rgb(", "rgba(").replace(")", ",0)"));
+    v.addColorStop(1, this.flashColor.replace("rgb(", "rgba(").replace(")", `,${(this.calm ? 0.25 : 0.65) * k})`));
+    g.fillStyle = v;
+    g.fillRect(0, 0, w, h);
+    g.restore();
+  }
+
   liveCount() {
     return this.p.filter((q) => q.alive).length;
   }
@@ -164,6 +247,8 @@ export class Fx {
   clear() {
     for (const q of this.p) q.alive = false;
     for (const q of this.t) q.alive = false;
+    for (const q of this.rings) q.alive = false;
+    this.flashLeft = 0;
     this.shakeAmp = 0;
   }
 }

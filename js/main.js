@@ -9,7 +9,7 @@ import { Music } from "./music.js";
 import { Fx } from "./fx.js";
 import { Bot } from "./bot.js";
 import { mulberry32, range } from "./rng.js";
-import { COLORS, GOLD, drawCenteredText, drawCrosshair, drawEnemy, drawAlly, drawRadar, drawGhostCrosshair } from "./draw.js";
+import { COLORS, GOLD, MOTION, drawCenteredText, drawCrosshair, drawLockReticle, drawStageIcon, drawEnemy, drawAlly, drawDrone, drawGlider, drawRadar, drawGhostCrosshair } from "./draw.js";
 import { playerType, statTopPct, statText, crowdAverage, paceRank, cardUrl, placeAmong, placeText } from "./profile.js";
 import { applyMovement, pointerLock } from "./input.js";
 import { setupOffline } from "./offline.js";
@@ -556,8 +556,10 @@ function feedback(outcome, x, y) {
   if (outcome === "hit") {
     if (st instanceof FlickStage) {
       sfx.streakHit(st.streak);
+      // the monster pops: a coral ring, goo and a yellow fleck of its eye
+      fx.ring(x, y, COLORS.coral, 56);
       fx.burst(x, y, COLORS.coral, 16, 420);
-      fx.burst(x, y, COLORS.white, 6, 220);
+      fx.burst(x, y, "#FFE27A", 6, 260);
       fx.shake(2.5);
       if (st.streak > 0 && st.streak % 5 === 0) {
         fx.text(x, y - 40, `x${st.streak} STREAK`, COLORS.mint, 30);
@@ -565,8 +567,10 @@ function feedback(outcome, x, y) {
       }
     } else if (st instanceof LastHitStage) {
       sfx.hit();
-      fx.burst(x, y, GOLD, 18, 380);
-      fx.burst(x, y, COLORS.white, 6, 200);
+      // the drone breaks up: its four propellers tumble away
+      fx.ring(x, y, GOLD, 70);
+      fx.debris(x, y, "#C4BAFF", 4, 16);
+      fx.burst(x, y, GOLD, 14, 380);
       fx.shake(2);
     } else {
       sfx.hit();
@@ -580,6 +584,7 @@ function feedback(outcome, x, y) {
   } else if (outcome === "ally") {
     sfx.ally();
     fx.burst(x, y, COLORS.sky, 22, 300);
+    fx.flash("rgb(255,59,59)");
     fx.shake(12);
     fx.text(x, y - 40, "ALLY HIT  −60", COLORS.coral, 30);
   }
@@ -728,6 +733,7 @@ el("op-clear").onclick = () => {
 const ghostRng = mulberry32(42);
 /** @type {{ x: number, y: number, r: number, at: number, kind: string }[]} */
 const ghosts = [];
+const GHOST_KINDS = ["drone", "enemy", "enemy", "ally", "ship"];
 
 /**
  * Decorative targets popping on the title screen so the booth screen never looks frozen.
@@ -736,15 +742,17 @@ const ghosts = [];
 function drawGhosts(now) {
   if (ghosts.length < 3 && ghostRng() < 0.03) {
     // Only in the band under the title block, so they never sit on the logo, buttons or text.
-    ghosts.push({ x: range(ghostRng, 0.05, 0.95) * W, y: range(ghostRng, 0.84, 0.95) * H, r: range(ghostRng, 18, 30), at: now, kind: ghostRng() < 0.25 ? "ally" : "enemy" });
+    ghosts.push({ x: range(ghostRng, 0.05, 0.95) * W, y: range(ghostRng, 0.84, 0.95) * H, r: range(ghostRng, 18, 30), at: now, kind: GHOST_KINDS[Math.floor(ghostRng() * GHOST_KINDS.length)] });
   }
   for (let i = ghosts.length - 1; i >= 0; i--) {
     const gh = ghosts[i];
     const age = (now - gh.at) / 1400;
     if (age >= 1) { ghosts.splice(i, 1); continue; }
     g.globalAlpha = 0.35 * Math.sin(age * Math.PI);
-    if (gh.kind === "enemy") drawEnemy(g, gh.x, gh.y, gh.r, 1 - age);
-    else drawAlly(g, gh.x, gh.y, gh.r);
+    if (gh.kind === "enemy") drawEnemy(g, gh.x, gh.y, gh.r, 1 - age, now - gh.at);
+    else if (gh.kind === "ally") drawAlly(g, gh.x, gh.y, gh.r, Math.sin((now - gh.at) / 70));
+    else if (gh.kind === "drone") drawDrone(g, gh.x, gh.y, gh.r * 0.8, 0.6, 0.2, false, 0, false, false, MOTION.calm ? 0 : now * 0.018);
+    else drawGlider(g, gh.x + (MOTION.calm ? 0 : (age - 0.5) * 160), gh.y, gh.r * 0.9, 0, false);
     g.globalAlpha = 1;
   }
 }
@@ -781,8 +789,9 @@ function drawIntro(s, now) {
   g.globalAlpha = ease;
   drawCenteredText(g, `STAGE ${s.index + 1} OF ${STAGES.length}`, W / 2, top + 42, 26, COLORS.sky);
   drawCenteredText(g, C.title, W / 2, top + 118, 104, COLORS.white);
-  const hint = C === TrackStage && s.follow ? `The glider flies ${s.follow.who}'s line. Shadow their hand.` : C.hint;
+  const hint = C === TrackStage && s.follow ? `The starship flies ${s.follow.who}'s line. Shadow their hand.` : C.hint;
   drawCenteredText(g, hint, W / 2, top + 200, 30, "rgba(255,255,255,0.85)");
+  drawIntroLegend(C, W / 2, top + 112, now);
   g.restore();
   // countdown inside a ring that empties
   const step = INTRO_MS / 3;
@@ -812,6 +821,36 @@ function drawIntro(s, now) {
     const tail = today.totals.length ? ` · ON PACE FOR #${pace.rank} TODAY` : "";
     drawCenteredText(g, `RUNNING TOTAL ${done.reduce((a, b) => a + b, 0)}${tail}`, W / 2, cy + 90, 26, COLORS.mint);
   }
+}
+
+/**
+ * Two pictures flanking the stage title, so the first look shows what to click and what to leave:
+ * a gray drone (WAIT) and a gold one (HIT), a monster (SHOOT) and an ally (DON'T), a starship (FOLLOW)
+ * and the same ship on target (LOCK).
+ * @param {typeof STAGES[number]} C
+ * @param {number} cx
+ * @param {number} cy
+ * @param {number} now
+ */
+function drawIntroLegend(C, cx, cy, now) {
+  const dx = Math.min(360, W * 0.3);
+  const spin = MOTION.calm ? 0 : now * 0.018;
+  /** @type {[string, string][]} */
+  let labels;
+  if (C === LastHitStage) {
+    drawDrone(g, cx - dx, cy, 30, 0.6, 0.2, false, 0, false, false, spin);
+    drawDrone(g, cx + dx, cy, 28, 0.15, 0.2, true, 0, false, false, spin * 1.6);
+    labels = [["WAIT", "rgba(255,255,255,0.75)"], ["HIT", GOLD]];
+  } else if (C === FlickStage) {
+    drawEnemy(g, cx - dx, cy, 34, 0);
+    drawAlly(g, cx + dx, cy, 34, Math.sin(now / 70));
+    labels = [["SHOOT", COLORS.coral], ["DON'T", COLORS.sky]];
+  } else {
+    drawGlider(g, cx - dx, cy, 30, -0.3, false);
+    drawGlider(g, cx + dx, cy, 30, -0.3, true);
+    labels = [["FOLLOW", "rgba(255,255,255,0.75)"], ["LOCK", COLORS.mint]];
+  }
+  labels.forEach(([t, color], i) => drawCenteredText(g, t, cx + (i ? dx : -dx), cy + 60, 20, color));
 }
 
 function updateHud() {
@@ -962,8 +1001,16 @@ async function openBoard(auto = false) {
   if (!w) el("op-stats").textContent = "The browser blocked the leaderboard window. Allow pop-ups for this page, then try again.";
 }
 
+// The stage pictures on the result tiles: a drone, a monster, a starship.
+document.querySelectorAll(".tile-icon").forEach((c, i) => {
+  const cv = /** @type {HTMLCanvasElement} */ (c);
+  const ig = cv.getContext("2d");
+  if (ig) drawStageIcon(ig, i, 44, 44, 34);
+});
+
 function applyMotion() {
   fx.calm = settings.calm;
+  MOTION.calm = settings.calm;
   document.body.classList.toggle("calm", settings.calm);
 }
 applyMotion();
@@ -1014,8 +1061,11 @@ function frame() {
     postLive(now);
     postChase(now);
     const fire = settings.calm ? 0 : Math.max(0, 1 - (now - shotAt) / RECOIL_MS);
-    if (bot) drawCrosshair(g, bot.x, bot.y, fire);
-    else drawCrosshair(g, pointer.x, pointer.y, fire);
+    const aim = bot ?? pointer;
+    const st = session.stage;
+    if (session.phase === "play" && st instanceof TrackStage) drawLockReticle(g, aim.x, aim.y, st.radius(), st.locked);
+    else drawCrosshair(g, aim.x, aim.y, fire);
+    fx.renderFlash(g);
     if (session.phase === "finished") finishRun();
   } else if (mode === "result" || mode === "saved") {
     fx.render(g);
