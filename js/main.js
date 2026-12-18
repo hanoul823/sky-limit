@@ -555,7 +555,7 @@ function feedback(outcome, x, y) {
   const st = session?.stage;
   if (outcome === "hit") {
     if (st instanceof FlickStage) {
-      sfx.streakHit(st.streak);
+      sfx.monsterPop(st.streak);
       // the monster pops: a coral ring, goo and a yellow fleck of its eye
       fx.ring(x, y, COLORS.coral, 56);
       fx.burst(x, y, COLORS.coral, 16, 420);
@@ -566,7 +566,7 @@ function feedback(outcome, x, y) {
         sfx.milestone();
       }
     } else if (st instanceof LastHitStage) {
-      sfx.hit();
+      sfx.droneBreak();
       // the drone breaks up: its four propellers tumble away
       fx.ring(x, y, GOLD, 70);
       fx.debris(x, y, "#C4BAFF", 4, 16);

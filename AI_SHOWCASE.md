@@ -168,13 +168,24 @@ Junie's two subagents reported 16 findings in round 1, and Junie passed on the t
 | Flick hits are compared at the same moment, but a faster player sees the next target sooner | Kept: the chip races who has more hits at each moment, which is the race we want |
 | No keyboard or non-visual play (Junie's own finding) | Out of scope for this game |
 
+## Playing it myself
+
+After round 4 every test passed, 1,000 simulated runs had no failures and WebStorm found nothing. Then I played it and showed it to friends, and found problems none of that had caught. I described each one to Claude Code, which fixed it and showed me a picture before committing.
+
+- **Two drones could turn gold at the same moment, so one of them couldn't be taken.** Each drone's gold moment was drawn on its own. Over 4,000 simulated stages, two moments landed within 250 ms of each other about four times a run, once only 7 ms apart. Gold moments are now at least 350 ms apart and still random, and a new test checks 300 seeds at three stage lengths. Commit: [`7c0f20e`](https://github.com/hanoul823/sky-limit/commit/7c0f20e).
+- **The targets didn't look like what the game called them.** The "drones" were purple discs, the Flick enemies were diamonds and the Track target was a paper dart. The drones are now quadcopters with spinning propellers. The Flick enemies are one-eyed space monsters, and allies are a person with both hands up, the "don't shoot" figure of a shooting range. Track follows a starship. I picked between drafts; for example, the monster lost its angry brow. Commits: [`7c0f20e`](https://github.com/hanoul823/sky-limit/commit/7c0f20e), [`fc90268`](https://github.com/hanoul823/sky-limit/commit/fc90268), [`2b7f97e`](https://github.com/hanoul823/sky-limit/commit/2b7f97e).
+- **Flick was too easy.** Targets are a little smaller, stay out about 15% less long, and allies now make up a quarter of the targets instead of a fifth. The simulated player's scores didn't move, which shows it can't judge difficulty the way a person does. Commit: [`fc90268`](https://github.com/hanoul823/sky-limit/commit/fc90268).
+- **Hits didn't feel like anything.** The aim became a scope that kicks on each shot, and in Track it becomes lock-on corners that leave the ship in view. A taken drone throws its propellers, a monster pops, and shooting one of your own side turns the screen edges red. Each has its own sound. Each stage intro now shows what to click and what to leave, with pictures as well as words. Commits: [`fc90268`](https://github.com/hanoul823/sky-limit/commit/fc90268), [`a17c52d`](https://github.com/hanoul823/sky-limit/commit/a17c52d).
+
+When I said these ideas should have come from Claude Code at the start, it reviewed every screen again as a first-time player. That review is where the intro pictures came from.
+
 ## Results
 
-| | Before Junie | After round 2 | After round 3 | After the pro's line | After round 4 |
-|---|---|---|---|---|---|
-| Unit tests passing | 52 | 56 | 57 | 63 | 65 |
-| Failures in 1,000 simulated runs | 0 | 0 | 0 | 0 | 0 |
-| WebStorm inspection problems | 0 | 0 (8 before the review) | 0 | 0 | 0 |
+| | Before Junie | After round 2 | After round 3 | After the pro's line | After round 4 | After playing it |
+|---|---|---|---|---|---|---|
+| Unit tests passing | 52 | 56 | 57 | 63 | 65 | 66 |
+| Failures in 1,000 simulated runs | 0 | 0 | 0 | 0 | 0 | 0 |
+| WebStorm inspection problems | 0 | 0 (8 before the review) | 0 | 0 | 0 | 0 |
 
 The replay was also checked in a browser: it starts after 20 seconds without a player and stops when a run starts.
 
@@ -184,11 +195,12 @@ The replay was also checked in a browser: it starts after 20 seconds without a p
 - **Ask for the review and the fixes separately.** With no code changed in round 1, each finding could be checked and two of them turned down.
 - **Review the fixes too, and look at the real screen.** Both of Junie's patches needed corrections that no unit test caught. The worst one showed up only in a full-size screenshot with realistic data.
 - **Send new features back for review.** Claude Code's own tests for the pro's line passed, including a fairness test. Junie still found three ways the feature could mislead a fan.
+- **Play it before you call it done.** Tests, inspections and a simulated player all passed while two drones could turn gold at once and the drones didn't look like drones. Playing it found both in a few minutes.
 - **Put the test runtime on the PATH first.** Junie could have caught some of this itself with Node.js available.
 
 ## Still open
 
-- The difficulty is tuned with a simulated player. Playtests with real people come next.
+- The difficulty was tuned with a simulated player and then by my own play. Playtests with friends, each on their own PC, are under way.
 
 ## Check it yourself
 

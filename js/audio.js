@@ -5,6 +5,8 @@ export class Sfx {
     /** @type {AudioContext | null} */
     this.ctx = null;
     this.enabled = true;
+    /** @type {AudioBuffer | null} one second of white noise, made once and reused */
+    this.noiseBuf = null;
   }
 
   /** Must be called from a user gesture (browser autoplay rules). */
@@ -40,9 +42,59 @@ export class Sfx {
     o.onended = () => { o.disconnect(); gain.disconnect(); };
   }
 
+  /**
+   * A burst of filtered noise: crunch, splat or hiss depending on the filter.
+   * @param {number} dur seconds
+   * @param {number} vol
+   * @param {BiquadFilterType} filter
+   * @param {number} freq filter frequency in Hz
+   */
+  noise(dur, vol, filter, freq) {
+    if (!this.enabled || !this.ctx) return;
+    const c = this.ctx;
+    if (!this.noiseBuf) {
+      this.noiseBuf = c.createBuffer(1, c.sampleRate, c.sampleRate);
+      const d = this.noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    const src = c.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const f = c.createBiquadFilter();
+    f.type = filter;
+    f.frequency.value = freq;
+    const gain = c.createGain();
+    gain.gain.setValueAtTime(vol, c.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + dur);
+    src.connect(f).connect(gain).connect(c.destination);
+    src.start();
+    src.stop(c.currentTime + dur);
+    src.onended = () => { src.disconnect(); f.disconnect(); gain.disconnect(); };
+  }
+
   hit() { this.tone(880, 0.09, "triangle", 0.18, 1320); }
+  /** A drone breaking up: the hit chime, a metal crunch and its propellers clattering away. */
+  droneBreak() {
+    this.hit();
+    this.noise(0.14, 0.22, "bandpass", 2600);
+    this.tone(1760, 0.05, "square", 0.05);
+    [55, 110, 170].forEach((ms, i) => setTimeout(() => this.noise(0.03, 0.12, "highpass", 4000 + i * 900), ms));
+  }
+  /**
+   * A monster popping: the streak chime over a wet, falling splat.
+   * @param {number} streak
+   */
+  monsterPop(streak) {
+    this.streakHit(streak);
+    this.tone(320, 0.13, "sine", 0.2, 80);
+    this.noise(0.09, 0.16, "lowpass", 900);
+  }
+  /** Hitting an ally: a two-note alarm over a low buzz. */
+  ally() {
+    this.tone(110, 0.32, "sawtooth", 0.08, 90);
+    this.tone(523, 0.11, "square", 0.09);
+    setTimeout(() => this.tone(392, 0.16, "square", 0.09), 120);
+  }
   miss() { this.tone(180, 0.12, "sawtooth", 0.08, 120); }
-  ally() { this.tone(240, 0.25, "square", 0.1, 140); }
   go() { this.tone(660, 0.07, "square", 0.12); }
   stage() { this.tone(440, 0.12, "triangle", 0.15, 880); }
   /**
