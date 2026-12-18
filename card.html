@@ -32,6 +32,8 @@
   <script type="module">
     import { parseCard, playerType, placeText } from "./js/profile.js";
     import { tipText } from "./js/coach.js";
+    import { momentShort } from "./js/moment.js";
+    import { proName } from "./js/event.js";
     import { rankFor } from "./js/scoring.js";
     import { drawRadar, COLORS, FONT, DISPLAY } from "./js/draw.js";
 
@@ -79,10 +81,12 @@
       text(placeText(d.place, d.of, "that day"), W / 2, 1140, 36, COLORS.mint, 700);
       const labels = ["Last hit", "Flick", "Track"];
       text(labels.map((l, i) => `${l} top ${d.statPct[i]}%`).join("   ·   "), W / 2, 1186, 28, "rgba(255,255,255,0.75)", 600);
-      const tip = tipText(d.tip);
+      // A moment the fan beat the pro is worth more on a shared card than a coaching tip.
+      const vsPro = d.moment && d.pro ? `VS ${proName(d.pro)}: ${momentShort(d.moment)}` : "";
+      const tip = vsPro || (tipText(d.tip) ? `COACH: ${tipText(d.tip)}` : "");
       if (tip) {
         // Two lines at a readable size: break at the word closest to the middle.
-        const words = `COACH: ${tip}`.split(" ");
+        const words = tip.split(" ");
         let best = 1, bestDiff = Infinity;
         g.font = `600 30px ${FONT}`;
         for (let i = 1; i < words.length; i++) {

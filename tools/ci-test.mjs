@@ -5,8 +5,22 @@
 //
 // Set CHROME_PATH to pick the browser; otherwise common Chrome/Chromium/Edge paths are tried.
 import process from "node:process";
-import { appendFile } from "node:fs/promises";
-import { openHeadless, waitFor } from "./headless.mjs";
+import { appendFile, readFile, readdir } from "node:fs/promises";
+import { join } from "node:path";
+import { openHeadless, waitFor, ROOT } from "./headless.mjs";
+
+// The booth must run offline: every game module has to be in the service worker's cache list.
+const sw = await readFile(join(ROOT, "sw.js"), "utf8");
+const modules = [
+  ...(await readdir(join(ROOT, "js"))).filter((f) => f.endsWith(".js")).map((f) => `js/${f}`),
+  ...(await readdir(join(ROOT, "js", "stages"))).filter((f) => f.endsWith(".js")).map((f) => `js/stages/${f}`),
+];
+const uncached = modules.filter((m) => !sw.includes(`"${m}"`));
+if (uncached.length) {
+  console.log(`FAIL  offline cache: sw.js does not list ${uncached.join(", ")}`);
+  process.exit(1);
+}
+console.log(`PASS  offline cache lists all ${modules.length} game modules`);
 
 const SOAK = Number(process.argv[2] ?? 1000);
 const TIMEOUT_MS = 10 * 60 * 1000;

@@ -1,16 +1,16 @@
 # SKY LIMIT — Reflex Lab
 
-An aim and reflex test for esports event booths that takes about 80 seconds. You play three short stages with one mouse: last-hitting drones the moment their health bar turns gold, flicking to targets that peek out from cover, and tracking a glider. At the end you get a ranked result card that compares you with everyone who played that day. For event days there are two extra modes: a guest pro sets a run for fans to beat, and the crowd can split into two teams.
+An aim and reflex test for esports event booths that takes about 80 seconds. You play three short stages with one mouse: last-hitting drones the moment their health bar turns gold, flicking to targets that peek out from cover, and tracking a glider. At the end you get a ranked result card that compares you with everyone who played that day. For event days there are two extra modes: a guest pro plays first and fans spend the day chasing that run, down to following the pro's own mouse path, and the crowd can split into two teams.
 
 **Play it in the browser:** https://hanoul823.github.io/sky-limit/ (a mouse works best; touch also works). The live leaderboard is at https://hanoul823.github.io/sky-limit/board.html. Open it in a second window to see it update as you play.
 
 ![Title screen with today's top 5](docs/screenshots/title.png)
 
-| Last Hit: click when the bar turns gold | Flick: targets peek out from cover | Track, with the pro's ghost ring |
+| Last Hit: click when the bar turns gold | Flick: targets peek out from cover | Track on a Beat the Pro day: the glider flies the pro's line |
 |---|---|---|
 | ![Last Hit stage](docs/screenshots/lasthit.png) | ![Flick stage](docs/screenshots/flick.png) | ![Track stage](docs/screenshots/track.png) |
 
-| Result with a coaching tip and the team pick | Second screen on a Beat the Pro and team battle day | Phone card from the QR code |
+| Result with a coaching tip, your moment against the pro and the team pick | Second screen on a Beat the Pro and team battle day | Phone card from the QR code |
 |---|---|---|
 | ![Result screen](docs/screenshots/result.png) | ![Leaderboard](docs/screenshots/board.png) | ![Phone card](docs/screenshots/card.png) |
 
@@ -28,13 +28,13 @@ Built for Category 3 (Event Mini Game) of the Cloud9 x JetBrains "Sky's The Limi
 | Stays responsive during sustained use | 1,000 back-to-back runs with 0 failures, no growth in memory, and a frame-rate readout in the operator menu |
 | A useful gamer skill | Last-hit timing, flick accuracy and tracking, each scored 0–1000, plus one coaching tip per run |
 | A local live leaderboard on a separate monitor, without Wi-Fi | `board.html` on the second screen updates the moment a score is saved, shows the run in progress, and stores everything on the booth PC |
-| Something to beat | Everyone plays today's course and races the day's leader's ghost, or the guest pro's ghost on a Beat the Pro day |
+| Something to beat | Everyone plays today's course and races the day's leader's ghost. On a Beat the Pro day fans race the guest pro, follow the pro's recorded mouse path in the track stage, and leave with the moment they beat the pro |
 
 ## The run
 
 1. **Last Hit** (20 s). Waves of four drones lose health on their own. When a drone's bar turns gold it is low enough for your hit: click it before the window closes or the lane takes it. Clicking a drone before its bar turns gold costs 30 points. The score counts how many drones you took and how fast you clicked after the gold appeared, and the windows get shorter with each wave. It still measures reaction time, with a cue that MOBA players already know.
 2. **Flick** (30 s). Targets peek out from behind three cover panels and slide back after a moment. Hit the coral diamonds and leave the round blue allies alone. Targets shrink and expire faster as the stage goes on.
-3. **Track** (25 s). Keep the crosshair on a glider that speeds up and changes direction.
+3. **Track** (25 s). Keep the crosshair on a glider that speeds up and changes direction. On a Beat the Pro day the glider flies the pro's line instead (see below).
 
 Each stage scores 0–1000. The total maps to a Sky Rank: Cumulus, Nimbus, Jetstream, Stratosphere, Orbit.
 
@@ -42,13 +42,15 @@ Each stage scores 0–1000. The total maps to a Sky Rank: Cumulus, Nimbus, Jetst
 
 Everyone who plays on the same day gets the same course: the same drones with the same health bars, the same flick targets from the same covers, and the same glider path. Each stage has its own seed, so an early click in stage 1 can't change what you see in stage 2. That makes the daily leaderboard a fair comparison.
 
-The run holding today's #1 spot is kept as a ghost. While you play, a chip at the top of the screen races you against it: their last hits against yours and their flick hits against yours at the same moment of the stage, and in the track stage their crosshair rides along as a dashed ring with their initials. `?course=random` gives every run its own course.
+The run holding today's #1 spot is kept as a ghost. While you play, a chip at the top of the screen races you against it: their last hits against yours and their flick hits against yours at the same moment of the stage, and in the track stage their crosshair rides along as a dashed ring with their initials. On a Beat the Pro day the track stage changes, as described under *Event modes*. `?course=random` gives every run its own course.
 
 ## Event modes
 
 Both are switched on from the operator menu (Ctrl+Shift+O) and stay on until staff switch them off.
 
 - **Beat the Pro.** Staff press *Pro run* before a guest pro, a caster or a staff member plays. That one run is saved with a PRO badge, and every fan after it races the pro's ghost instead of the day's leader. The result screen says how far you were from the pro or that you beat them, beating the pro sets off the confetti, and the second screen counts how many fans have beaten the pro today.
+  - **The pro's line.** In the track stage the glider replays the pro's own crosshair from their run, labelled with their initials, so fans shadow the pro's hand instead of a computer path. The pro's path is smoothed and kept within 1.2 glider widths of the day's path, so the stage is no harder than usual and today's leaderboard stays fair. With the simulated player the two paths score within 3% of each other (a unit test checks this).
+  - **Your moment.** Most fans lose to the pro overall, so the result screen also finds the one moment you were better: a stage you won ("You beat PRO ACE at Flick: 1000 to 973."), a point where you were ahead on the same course ("12 s into Last Hit you were 2 CS ahead of PRO ACE.") or a long stretch on the pro's hand. The moment replaces the coaching tip on the phone card, so the thing fans share is the time they beat the pro.
 - **Team battle.** Two buttons under the initials let each player pick a side (staff type the team names in the operator menu, up to 12 letters). The second screen shows a tug-of-war bar between the two team averages, which moves visibly even when they are only a few dozen points apart, and names the leading team once both sides have at least three players. Players who skip the pick still go on the leaderboard.
 
 ## Coaching
@@ -105,11 +107,11 @@ On a Windows booth PC, double-click `booth/launch-booth.bat` instead. It needs n
 
 ## Tests
 
-Open http://localhost:8766/tests/ in a browser. It runs 57 unit tests and a soak test that plays 1,000 complete runs with a simulated player. The unit tests cover scoring, initials, the leaderboard, each stage, the full session and QR encoding. They also cover the skill profile, the effects pool, pointer lock, last-hit timing, today's course, event modes, ghost record and replay, coaching, booth health, color vision, reduced motion, storage failures, the operator menu and per-setting rankings.
+Open http://localhost:8766/tests/ in a browser. It runs 62 unit tests and a soak test that plays 1,000 complete runs with a simulated player. The unit tests cover scoring, initials, the leaderboard, each stage, the full session and QR encoding. They also cover the skill profile, the effects pool, pointer lock, last-hit timing, today's course, event modes, ghost record and replay, the pro's line, beat-the-pro moments, coaching, booth health, color vision, reduced motion, storage failures, the operator menu and per-setting rankings.
 
-From a terminal, `node tools/ci-test.mjs` (Node 22 or later) runs the same page in headless Chrome and exits with an error if any test or soak run fails. GitHub Actions runs it on every push (`.github/workflows/tests.yml`) and posts the counts in the run summary. It needs no npm packages.
+From a terminal, `node tools/ci-test.mjs` (Node 22 or later) runs the same page in headless Chrome and exits with an error if any test or soak run fails. Before that it checks that every game module is listed in the offline cache (`sw.js`), so the booth never finds a file missing without Wi-Fi. GitHub Actions runs it on every push (`.github/workflows/tests.yml`) and posts the counts in the run summary. It needs no npm packages.
 
-Latest soak result: 1,000 runs, 0 failures, every run 82 seconds from the first click to the result. Cost per run went from 0.68 ms to 0.88 ms over the 1,000 runs because each save rewrites the stored list; the list is capped at 5,000 entries, which keeps that cost bounded.
+Latest soak result: 1,000 runs, 0 failures, every run 82 seconds from the first click to the result. Cost per run went from 0.67 ms to 0.92 ms over the 1,000 runs because each save rewrites the stored list; the list is capped at 5,000 entries, which keeps that cost bounded.
 
 ## Code checks in WebStorm
 
@@ -140,6 +142,7 @@ js/arena.js         stage backdrops: the lane and the firing range
 js/sky.js           sky, clouds and ridges behind every screen
 js/ghost.js         record and replay today's leader or the guest pro
 js/event.js         Beat the Pro and team battle settings and standings
+js/moment.js        the moment a fan beat the pro, for the result and the card
 js/coach.js         one tip per run from what the player did
 js/operator.js      keyboard and reset rules for the operator menu
 js/health.js        frame rate, slow frames, uptime for the operator menu
@@ -156,7 +159,7 @@ All art and sound are generated in code, and the game contains no third-party lo
 
 ## How it was built
 
-One person built SKY LIMIT with two AI coding agents. Claude Code (Anthropic) wrote the first version, the tests and this README. JetBrains Junie, running in JetBrains Air inside WebStorm, then reviewed the game, fixed four problems and built the highlight replay. I set the direction and decide what gets published. WebStorm checked every round: its inspections run headless with the profile committed in `.idea/` (see *Code checks in WebStorm* above). Commit messages name what Junie wrote, and commits Claude Code helped write carry a `Co-Authored-By` line.
+One person built SKY LIMIT with two AI coding agents. Claude Code (Anthropic) wrote the first version, the pro's line, the tests and this README. JetBrains Junie, running in JetBrains Air inside WebStorm, then reviewed the game, fixed four problems and built the highlight replay. I set the direction and decide what gets published. WebStorm checked every round: its inspections run headless with the profile committed in `.idea/` (see *Code checks in WebStorm* above). Commit messages name what Junie wrote, and commits Claude Code helped write carry a `Co-Authored-By` line.
 
 [AI_SHOWCASE.md](AI_SHOWCASE.md) tells the full story, with the prompts, what Junie found and what had to be corrected.
 

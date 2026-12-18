@@ -93,13 +93,19 @@ Two things were corrected after that:
 - **An empty screen before the pro plays.** On a Beat the Pro day, nothing was replayed until the pro had played. The screen now shows today's leader until then.
 - **The replay hid half the leaderboard.** Junie placed it above the top 10. The first browser check had a single score on the board and missed the problem. Taking the screenshot for this page with ten scores showed the lower rows pushed off the bottom at 1366×768, 1600×900 and 1920×1080. The replay now sits beside the top 10, zooms in on the glider's path, and uses the game's own sky as its background. All ten rows stay visible at those three sizes. Commit: [`01446ba`](https://github.com/hanoul823/sky-limit/commit/01446ba).
 
+## After Junie: the pro's line
+
+A review of the game as a judge would see it found it well built for a booth but close to the aim trainers the brief lists as examples. Claude Code then made Beat the Pro days play differently: in the track stage the glider replays the pro's own recorded mouse path, so fans follow the pro's hand. The result screen and phone card also show the one moment each fan beat the pro. To keep the leaderboard fair, the pro's path stays within 1.2 glider widths of the day's path. A unit test plays both paths with the simulated player and fails if their scores drift more than 3% apart.
+
+The same pass found a problem left over from round 2. Junie had moved the operator menu rules into a new file, `js/operator.js`, but the offline cache list in `sw.js` didn't include it, so a booth PC without Wi-Fi could have failed to load the game. The file is now listed, and `tools/ci-test.mjs` fails if any game module is missing from that list.
+
 ## Results
 
-| | Before Junie | After round 2 | After round 3 |
-|---|---|---|---|
-| Unit tests passing | 52 | 56 | 57 |
-| Failures in 1,000 simulated runs | 0 | 0 | 0 |
-| WebStorm inspection problems | 0 | 0 (8 before the review) | 0 |
+| | Before Junie | After round 2 | After round 3 | After the pro's line |
+|---|---|---|---|---|
+| Unit tests passing | 52 | 56 | 57 | 62 |
+| Failures in 1,000 simulated runs | 0 | 0 | 0 | 0 |
+| WebStorm inspection problems | 0 | 0 (8 before the review) | 0 | 0 |
 
 The replay was also checked in a browser: it starts after 20 seconds without a player and stops when a run starts.
 

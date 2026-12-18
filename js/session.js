@@ -17,7 +17,8 @@ export const INTRO_MS = 2200;
 export class Session {
   /**
    * @param {{ now: number, w: number, h: number, seed?: number, hard?: boolean, daily?: boolean,
-   *   durations?: { lasthit?: number, flick?: number, track?: number } }} o
+   *   durations?: { lasthit?: number, flick?: number, track?: number },
+   *   follow?: { track: number[], who: string } | null }} o
    */
   constructor(o) {
     this.seed = o.seed ?? Math.floor(Math.random() * 2 ** 31);
@@ -27,6 +28,8 @@ export class Session {
     this.h = o.h;
     this.hard = !!o.hard;
     this.durations = o.durations ?? {};
+    /** On a Beat the Pro day: the pro's track-stage line, which the glider replays. */
+    this.follow = o.follow ?? null;
     this.index = 0;
     /** @type {"intro" | "play" | "finished"} */
     this.phase = "intro";
@@ -57,7 +60,7 @@ export class Session {
     const base = { rng: mulberry32(stageSeed(this.seed, this.index)), now, w: this.w, h: this.h, hard: this.hard };
     if (C === LastHitStage) return new LastHitStage({ ...base, durationMs: this.durations.lasthit });
     if (C === FlickStage) return new FlickStage({ ...base, durationMs: this.durations.flick });
-    return new TrackStage({ ...base, durationMs: this.durations.track });
+    return new TrackStage({ ...base, durationMs: this.durations.track, follow: this.follow });
   }
 
   /** @param {number} now */

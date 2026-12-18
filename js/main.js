@@ -17,6 +17,7 @@ import { daySeed } from "./course.js";
 import { GhostRecorder, GhostStore, ghostPos, ghostHitsBy, PRO_GHOST_KEY } from "./ghost.js";
 import { loadEvent, saveEvent, proStats, teamStats, cleanTeamName, proName, shouldReplaceProGhost } from "./event.js";
 import { coachTip, tipText } from "./coach.js";
+import { beatMoment, momentText } from "./moment.js";
 import { Health, healthLine } from "./health.js";
 import { gameKeyboardBlocked, closeOperatorOnTitle } from "./operator.js";
 import { cardBase } from "./config.js";
@@ -96,7 +97,9 @@ let bot = null;
 /** @type {Summary | null} */
 let lastSummary = null;
 /** Profile numbers worked out when the result screen opens. */
-let lastProfile = { statPct: [0, 0, 0], avg: /** @type {number[] | null} */ (null), tip: /** @type {import("./coach.js").Tip | null} */ (null) };
+let lastProfile = { statPct: [0, 0, 0], avg: /** @type {number[] | null} */ (null), tip: /** @type {import("./coach.js").Tip | null} */ (null),
+  /** Beat the Pro: the moment this fan was better than the pro, and the pro's initials. */
+  moment: /** @type {import("./moment.js").Moment | null} */ (null), pro: "" };
 let lastInputAt = performance.now();
 let modeAt = performance.now();
 let pointer = { x: -100, y: -100 };
@@ -226,11 +229,7 @@ function startRun(withBot = false) {
   const todays = board.today(settings);
   today = { totals: todays.map((e) => e.total), best: board.topToday(1, settings)[0] ?? null };
   proRun = !withBot && eventCfg.proArmed;
-  const live = (/** @type {import("./ghost.js").Ghost | null} */ g) => (g && todays.some((e) => e.id === g.id) ? g : null); // its score may have been cleared
-  const raceable = settings.daily && !quick;
-  const pro = raceable && !proRun ? live(proStore.load(day, session.seed, settings.hard)) : null;
-  ghost = pro ?? (raceable ? live(ghostStore.load(day, session.seed, settings.hard)) : null);
-  racingPro = !!pro;
+  pickRival(session, day, settings.daily && !quick);
   recorder = new GhostRecorder();
   ghostTrack = { on: 0, total: 0 };
   lastHudBest = "";
@@ -249,6 +248,22 @@ function startRun(withBot = false) {
     music.start();
     lock.request();
   }
+}
+
+/**
+ * Choose whose ghost this run races: the guest pro's on a Beat the Pro day, else today's leader.
+ * Racing the pro also makes the track-stage glider fly the pro's own line.
+ * @param {Session} s
+ * @param {string} day
+ * @param {boolean} raceable
+ */
+function pickRival(s, day, raceable) {
+  const todays = board.today(settings);
+  const live = (/** @type {import("./ghost.js").Ghost | null} */ g) => (g && todays.some((e) => e.id === g.id) ? g : null); // its score may have been cleared
+  const pro = raceable && !proRun ? live(proStore.load(day, s.seed, settings.hard)) : null;
+  ghost = pro ?? (raceable ? live(ghostStore.load(day, s.seed, settings.hard)) : null);
+  racingPro = !!pro;
+  s.follow = pro ? { track: pro.track, who: proName(pro.initials) } : null;
 }
 
 function abortRun() {
@@ -292,6 +307,8 @@ function showResult(sum, isDemo) {
     statPct: statTopPct(sum.scores, todays),
     avg: crowdAverage(todays),
     tip: coachTip(sum),
+    moment: null,
+    pro: "",
   };
   el("res-coach-t").textContent = tipText(lastProfile.tip);
   demoResult = isDemo;
@@ -310,9 +327,22 @@ function showResult(sum, isDemo) {
   const pl = placeAmong(sum.total, others);
   const ps = proStats(todays);
   const proLine = !ps || proRun ? "" : sum.total > ps.pro.total ? ` · You beat ${proName(ps.pro.initials)}!` : ` · ${ps.pro.total - sum.total} short of ${proName(ps.pro.initials)}`;
+  // Lost to the pro? Find the moment you were better, on the same course at the same time.
+  if (ps && !proRun && !isDemo && racingPro && ghost && ghost.id === ps.pro.id && sum.total <= ps.pro.total && Array.isArray(ps.pro.scores)) {
+    lastProfile.moment = beatMoment(
+      { scores: sum.scores, lastHits: sum.lasthit?.hitAt ?? [], flickHits: sum.flick?.hitAt ?? [], streakMs: sum.track?.bestStreakMs ?? 0 },
+      { scores: ps.pro.scores, lastHits: ghost.lastHits, flickHits: ghost.flickHits });
+    lastProfile.pro = ps.pro.initials;
+  }
+  const moment = momentText(lastProfile.moment, proName(lastProfile.pro));
   el("res-beat").textContent = isDemo
     ? "DEMO RUN · Click to play"
     : (pl.of > 1 ? placeText(pl.place, pl.of, "today") : "First run of the day. Set the bar!") + (proLine ? `\n${proLine.slice(3)}` : "");
+  const momentEl = el("res-moment");
+  const tag = document.createElement("b");
+  tag.textContent = "YOUR MOMENT";
+  momentEl.replaceChildren(...(moment ? [tag, moment] : []));
+  momentEl.classList.toggle("hidden", !moment);
   teamChoice = null;
   el("team-pick").classList.toggle("hidden", !eventCfg.teamsOn || isDemo || proRun);
   renderTeams();
@@ -451,6 +481,7 @@ function drawCardQR(entry, place, of) {
     const url = cardUrl(cardBase(), {
       initials: entry.initials, total: entry.total, scores: /** @type {number[]} */ (entry.scores),
       place, of, statPct: lastProfile.statPct, day: dayOf(entry.ts), tip: lastProfile.tip,
+      moment: lastProfile.moment, pro: lastProfile.pro,
     });
     const qr = encodeQR(url, "M");
     const px = (qr.size + 8) * QR_CELL_PX; // 4-module quiet zone on each side
@@ -726,7 +757,8 @@ function drawIntro(s, now) {
   g.globalAlpha = ease;
   drawCenteredText(g, `STAGE ${s.index + 1} OF ${STAGES.length}`, W / 2, top + 42, 26, COLORS.sky);
   drawCenteredText(g, C.title, W / 2, top + 118, 104, COLORS.white);
-  drawCenteredText(g, C.hint, W / 2, top + 200, 30, "rgba(255,255,255,0.85)");
+  const hint = C === TrackStage && s.follow ? `The glider flies ${s.follow.who}'s line. Shadow their hand.` : C.hint;
+  drawCenteredText(g, hint, W / 2, top + 200, 30, "rgba(255,255,255,0.85)");
   g.restore();
   // countdown inside a ring that empties
   const step = INTRO_MS / 3;
@@ -819,6 +851,10 @@ function raceGhost(now, dt) {
     setHudBest(`${who} ${ghostHitsBy(ghost.lastHits, now - st.start)} CS  ·  YOU ${st.cs}`);
   } else if (st instanceof FlickStage) {
     setHudBest(`${who} ${ghostHitsBy(ghost.flickHits, now - st.start)} HITS  ·  YOU ${st.hits}`);
+  } else if (st instanceof TrackStage && st.follow) {
+    // The glider is the pro's hand, so their ring would sit on it: show how well you shadow them instead.
+    const mine = st.totalMs ? Math.round((100 * st.onMs) / st.totalMs) : 0;
+    setHudBest(`ON ${who}'S HAND  ${mine}%`);
   } else if (st instanceof TrackStage) {
     const t = now - st.start;
     const p = ghostPos(ghost.track, t, W, H);
@@ -977,7 +1013,10 @@ window.__skylimit = {
   get session() { return session; },
   /** Play one full run instantly with the simulated player and open the real result screen. */
   simulateRun(skill = 0.7) {
-    const s = new Session({ now: 0, w: W, h: H, seed: settings.daily ? daySeed(dayOf(Date.now())) : undefined, daily: settings.daily });
+    const day = dayOf(Date.now());
+    const s = new Session({ now: 0, w: W, h: H, seed: settings.daily ? daySeed(day) : undefined, daily: settings.daily });
+    proRun = eventCfg.proArmed; // same rule as a real run
+    pickRival(s, day, settings.daily);
     const b = new Bot(mulberry32(Math.floor(Math.random() * 2 ** 31)), skill);
     const rec = new GhostRecorder();
     for (let t = 0; s.phase !== "finished" && t < 300000; t += 16) {
@@ -988,7 +1027,6 @@ window.__skylimit = {
     lastSummary = s.summary();
     lastRecording = rec.track;
     lastCourse = { seed: s.seed, daily: s.daily, hard: s.hard, trackWidth: W, trackHeight: H, trackDurationMs: 25000 };
-    proRun = eventCfg.proArmed; // same rule as a real run
     showResult(lastSummary, false);
     return lastSummary.total;
   },

@@ -354,7 +354,7 @@ tests.push(
     ok(!url.split("#")[0].includes("ZEN"), "data must stay after # (not sent to the server)");
     const back = parseCard(url.split("#")[1]);
     ok(back !== null, "parse");
-    eq(JSON.stringify(back), JSON.stringify({ initials: "ZEN", total: 2657, scores: [812, 904, 941], statPct: [70, 85, 99], place: 3, of: 41, tip: null, day: "2027-01-05" }));
+    eq(JSON.stringify(back), JSON.stringify({ initials: "ZEN", total: 2657, scores: [812, 904, 941], statPct: [70, 85, 99], place: 3, of: 41, tip: null, moment: null, pro: "", day: "2027-01-05" }));
     eq(parseCard("#i=AAA&t=99999&s=1-2-3&q=1-2-3&r=1&n=1&d=20270105"), null);
     eq(parseCard("#i=AAA&t=10&s=1-2-3&q=1-2-3&r=5&n=4&d=20270105"), null, "place cannot exceed player count");
     eq(parseCard("#i=AAA&t=10&s=1-2-3&q=0-2-3&r=1&n=1&d=20270105"), null);
@@ -420,6 +420,8 @@ import { Health, healthLine } from "../js/health.js";
 import { closeOperatorOnTitle, gameKeyboardBlocked } from "../js/operator.js";
 import { COLORS } from "../js/draw.js";
 import { Bot } from "../js/bot.js";
+import { FOLLOW_MAX_DEV, followPoint, followWeight } from "../js/stages/track.js";
+import { beatMoment, momentText, momentShort, encodeMoment, parseMoment } from "../js/moment.js";
 
 /** Machado et al. (2009) full-severity color vision deficiency matrices, linear RGB. */
 const CVD = {
@@ -451,8 +453,9 @@ const deltaE = (/** @type {number[]} */ a, /** @type {number[]} */ b) => {
 };
 
 /** A full run played by the simulated player, optionally recording the track path. */
-function botRun(/** @type {number} */ seed, /** @type {number} */ botSeed, /** @type {number} */ skill) {
-  const s = new Session({ now: 0, w: 1280, h: 800, seed, daily: true });
+function botRun(/** @type {number} */ seed, /** @type {number} */ botSeed, /** @type {number} */ skill,
+  /** @type {{ track: number[], who: string } | null} */ follow = null) {
+  const s = new Session({ now: 0, w: 1280, h: 800, seed, daily: true, follow });
   const b = new Bot(mulberry32(botSeed), skill);
   const rec = new GhostRecorder();
   for (let t = 0; s.phase !== "finished" && t < 300000; t += 16) {
@@ -784,5 +787,86 @@ tests.push(
     eq(selectReplayGhost({ ...base, hard: true }), null, "reject the wrong difficulty");
     eq(selectReplayGhost({ ...base, daily: false }), null, "random courses have no replayable daily ghost");
     eq(selectReplayGhost({ ...base, leader: { ...leader, hard: undefined, daily: undefined } })?.id, "leader", "legacy entries default to normal daily settings");
+  }],
+
+  ["pro's line: the glider replays the pro's hand, held near the day's path", () => {
+    const seed = daySeed("2027-01-05");
+    const { track } = botRun(seed, 7, 0.8);
+    // A pro who wobbles: push every sample off the day's path so the cap has work to do.
+    const wobbly = track.map((v, i) => (i % 3 === 1 ? Math.min(1000, Math.max(0, v + (i % 6 === 1 ? 60 : -60))) : v));
+    const st = new TrackStage({ rng: mulberry32(stageSeed(seed, 2)), now: 0, w: 1280, h: 800, follow: { track: wobbly, who: "PRO X" } });
+    const cap = st.radius() * FOLLOW_MAX_DEV + 1e-6;
+    let moved = 0;
+    for (let t = 0; t < st.duration; t += 50) {
+      const p = st.pos(t), base = st.basePos(t);
+      const d = Math.hypot(p.x - base.x, p.y - base.y);
+      ok(d <= cap, `pro's line strayed ${d.toFixed(1)} px from the day's path at ${t} ms`);
+      if (d > st.radius() * 0.5) moved++;
+    }
+    ok(moved > 50, "the glider really follows the pro, not the day's path");
+    eq(JSON.stringify(st.pos(0)), JSON.stringify(st.basePos(0)), "starts on the day's path while the pro was finding it");
+    eq(followWeight(0), 0);
+    eq(followWeight(5000), 1);
+    eq(JSON.stringify(followPoint({ x: 0, y: 0 }, { x: 30, y: 40 }, 10, 1)), JSON.stringify({ x: 6, y: 8 }), "capped along the same direction");
+    eq(JSON.stringify(followPoint({ x: 1, y: 2 }, null, 10, 1)), JSON.stringify({ x: 1, y: 2 }), "past the recording, back to the day's path");
+    eq(new TrackStage({ rng: mulberry32(1), now: 0, w: 1280, h: 800, follow: { track: [0, 1, 1], who: "P" } }).follow, null, "too short to follow");
+    const plain = new Session({ now: 0, w: 1280, h: 800, seed });
+    eq(plain.follow, null, "no pro, no pro's line");
+  }],
+
+  ["pro's line: shadowing the pro is as hard as the day's path, so the leaderboard stays fair", () => {
+    const seed = daySeed("2027-01-06");
+    const pro = botRun(seed, 7, 0.9);
+    let base = 0, follow = 0;
+    for (let k = 0; k < 8; k++) {
+      const skill = 0.55 + k * 0.05;
+      base += botRun(seed, 200 + k, skill).sum.trackRatio;
+      follow += botRun(seed, 200 + k, skill, { track: pro.track, who: "PRO X" }).sum.trackRatio;
+    }
+    ok(Math.abs(base - follow) / 8 < 0.03, `day's path ${(base / 8).toFixed(3)} vs pro's line ${(follow / 8).toFixed(3)}`);
+  }],
+
+  ["track stage records the longest unbroken lock", () => {
+    const st = new TrackStage({ rng: mulberry32(5), now: 0, w: 1280, h: 800, durationMs: 6000 });
+    for (let now = 0; !st.done; now += 16) {
+      const p = st.pos(now);
+      if (now < 3000 || now > 3500) st.pointerMove(p.x, p.y); else st.pointerMove(-500, -500);
+      st.update(now);
+    }
+    const r = st.result();
+    ok(r.bestStreakMs > 2000 && r.bestStreakMs < 2600, `best streak ${r.bestStreakMs}`);
+  }],
+
+  ["beat moment: a stage won first, then a lead in hits, then a lock on the pro's hand", () => {
+    const pro = { scores: [800, 700, 900], lastHits: [1000, 2000, 3000, 4000], flickHits: [1000, 2000] };
+    const fan = { scores: [600, 720, 500], lastHits: [900, 1500, 2500], flickHits: [500], streakMs: 4200 };
+    eq(JSON.stringify(beatMoment(fan, pro)), JSON.stringify({ code: "stage", a: 1, b: 720, c: 700 }), "won Flick");
+    eq(momentText(beatMoment(fan, pro), "PRO X"), "You beat PRO X at Flick: 720 to 700.");
+    const lost = { ...fan, scores: [600, 600, 500] };
+    const lead = beatMoment({ ...lost, lastHits: [500, 600, 700] }, pro);
+    eq(JSON.stringify(lead), JSON.stringify({ code: "lead", a: 0, b: 3, c: 1 }), "3 CS ahead at 0.7 s");
+    eq(momentText(lead, "PRO X"), "1 s into Last Hit you were 3 CS ahead of PRO X.");
+    eq(beatMoment({ ...lost, lastHits: [5000], flickHits: [] }, pro)?.code, "streak", "a long lock beats a one-hit lead");
+    eq(momentText(beatMoment({ ...lost, lastHits: [], flickHits: [] }, pro), "PRO X"), "You stayed on PRO X's hand for 4.2 s straight.");
+    eq(beatMoment({ ...lost, lastHits: [], flickHits: [], streakMs: 900 }, pro), null, "nothing to brag about");
+    eq(beatMoment({ ...lost, lastHits: [500], flickHits: [], streakMs: 900 }, pro)?.code, "lead", "a one-hit lead when that is all there is");
+  }],
+
+  ["beat moment travels with the phone card and junk is rejected", () => {
+    const m = /** @type {import("../js/moment.js").Moment} */ ({ code: "lead", a: 1, b: 2, c: 14 });
+    const url = cardUrl("https://example.test/card.html", {
+      initials: "ABC", total: 1800, scores: [600, 600, 600], place: 3, of: 10, statPct: [20, 30, 40], day: "2027-01-05",
+      tip: null, moment: m, pro: "ZED",
+    });
+    const d = parseCard(url.split("#")[1]);
+    eq(JSON.stringify(d?.moment), JSON.stringify(m));
+    eq(d?.pro, "ZED");
+    eq(parseMoment(encodeMoment(m))?.c, 14);
+    eq(momentShort(m), "2 hits ahead, 14 s into Flick.", "the card line names the pro once");
+    eq(momentShort({ code: "stage", a: 2, b: 800, c: 700 }), "won Track, 800 to 700.");
+    for (const bad of ["", "lead-1-2", "lead-5-2-14", "stage-1-2000-5", "streak-0-0-0", "boom-1-1-1", "lead-1-x-3"]) eq(parseMoment(bad), null, bad);
+    const plain = parseCard(cardUrl("https://example.test/card.html", {
+      initials: "ABC", total: 1800, scores: [600, 600, 600], place: 3, of: 10, statPct: [20, 30, 40], day: "2027-01-05" }).split("#")[1]);
+    eq(plain?.moment, null, "cards without a pro have no moment");
   }],
 );

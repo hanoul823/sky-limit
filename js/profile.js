@@ -1,5 +1,6 @@
 // @ts-check
 import { parseTip } from "./coach.js";
+import { encodeMoment, parseMoment } from "./moment.js";
 /**
  * Skill profile: what kind of player you are and how you compare with today's crowd.
  * Names are original on purpose (no game-specific role names).
@@ -78,7 +79,7 @@ export function placeAmong(total, others) {
  * The take-home card link. Data goes after "#", so it never reaches any server log.
  * @param {string} base public URL of card.html
  * @param {{ initials: string, total: number, scores: number[], place: number, of: number, statPct: number[], day: string,
- *   tip?: { code: string, n: number } | null }} d
+ *   tip?: { code: string, n: number } | null, moment?: import("./moment.js").Moment | null, pro?: string }} d
  */
 export function cardUrl(base, d) {
   const p = new URLSearchParams({
@@ -91,6 +92,10 @@ export function cardUrl(base, d) {
     d: d.day.replaceAll("-", ""),
   });
   if (d.tip) p.set("c", `${d.tip.code}-${d.tip.n}`);
+  if (d.moment && d.pro) {
+    p.set("m", encodeMoment(d.moment));
+    p.set("p", d.pro);
+  }
   return `${base}#${p.toString()}`;
 }
 
@@ -116,6 +121,7 @@ export function parseCard(hash) {
   if (!/^\d{8}$/.test(dayRaw)) return null;
   return {
     initials: initials || "---", total, scores, statPct, place, of, tip: parseTip(p.get("c")),
+    moment: parseMoment(p.get("m")), pro: (p.get("p") || "").toUpperCase().replace(/[^A-Z0-9?-]/g, "").slice(0, 3),
     day: `${dayRaw.slice(0, 4)}-${dayRaw.slice(4, 6)}-${dayRaw.slice(6, 8)}`,
   };
 }
