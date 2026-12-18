@@ -15,6 +15,9 @@ export const COLORS = {
 /** Gold marks a drone you can finish now. */
 export const GOLD = "#FFD36B";
 
+/** Where the player is aiming, in canvas pixels; monsters look at it. NaN when unknown. */
+export const AIM = { x: NaN, y: NaN };
+
 /**
  * Reduced motion for the drawings. Small motion inside a target (propellers, waving hands) only
  * slows down: Windows turns reduced motion on whenever "Animation effects" is off, and a drone
@@ -55,10 +58,15 @@ export function drawCenteredText(g, text, x, y, size, color) {
  * @param {number} r
  * @param {number} lifeLeft 0..1, the timer ring; 0 draws no ring
  * @param {number} [age] ms since it peeked out: the eye snaps open over the first 160 ms
+ * @param {{ x: number, y: number } | null} [look] a point the pupil turns toward (the crosshair)
  */
-export function drawEnemy(g, x, y, r, lifeLeft, age = Infinity) {
+export function drawEnemy(g, x, y, r, lifeLeft, age = Infinity, look = null) {
   g.save();
   g.translate(x, y);
+  // in its last 30% it narrows its eye and bares its teeth: it is about to duck back
+  const fury = lifeLeft > 0 ? Math.min(1, Math.max(0, (0.3 - lifeLeft) / 0.3)) : 0;
+  // it breathes: the spikes swell and settle
+  const breath = Number.isFinite(age) ? Math.sin(age / 110) * 0.05 * MOTION.pace : 0;
   if (lifeLeft > 0) {
     g.strokeStyle = "rgba(255,255,255,0.85)";
     g.lineWidth = 4;
@@ -72,7 +80,7 @@ export function drawEnemy(g, x, y, r, lifeLeft, age = Infinity) {
   for (let i = 0; i < spikes * 2; i++) {
     const a = -Math.PI / 2 + Math.PI / spikes + (i * Math.PI) / spikes;
     const horn = i === spikes * 2 - 2 || i === 0;
-    const rr = i % 2 === 0 ? r * (horn ? 1.12 : 0.98) : r * 0.72;
+    const rr = i % 2 === 0 ? r * ((horn ? 1.12 : 0.98) + breath) : r * (0.72 + breath * 0.4);
     if (i === 0) g.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
     else g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
   }
@@ -90,9 +98,11 @@ export function drawEnemy(g, x, y, r, lifeLeft, age = Infinity) {
   g.lineWidth = Math.max(1.5, r * 0.06);
   g.lineJoin = "round";
   g.stroke();
-  // One big yellow eye with a slit pupil. It snaps open as the monster peeks out.
-  const eye = Math.min(1, Math.max(0, age / 160));
-  if (eye < 0.15) {
+  // One big yellow eye with a slit pupil. It snaps open as the monster peeks out, follows the
+  // crosshair, and narrows when time is nearly up.
+  const open = Math.min(1, Math.max(0, age / 160));
+  const eye = open * (1 - 0.45 * fury);
+  if (open < 0.15) {
     g.strokeStyle = "#1A0208";
     g.lineWidth = Math.max(2, r * 0.07);
     g.lineCap = "round";
@@ -101,24 +111,40 @@ export function drawEnemy(g, x, y, r, lifeLeft, age = Infinity) {
     g.quadraticCurveTo(0, -r * 0.02, r * 0.32, -r * 0.1);
     g.stroke();
   } else {
+    const ex = 0, ey = -r * 0.1, rx = r * 0.36, ry = r * 0.28 * eye;
     g.fillStyle = "#FFE27A";
     g.beginPath();
-    g.ellipse(0, -r * 0.1, r * 0.36, r * 0.28 * eye, 0, 0, Math.PI * 2);
+    g.ellipse(ex, ey, rx, ry, 0, 0, Math.PI * 2);
     g.fill();
+    let px = 0, py = 0;
+    if (look && Number.isFinite(look.x)) {
+      const dx = look.x - x, dy = look.y - (y + ey), d = Math.hypot(dx, dy) || 1;
+      const k = Math.min(1, d / (r * 3)); // close in, it looks straight at you
+      px = (dx / d) * k * rx * 0.55;
+      py = (dy / d) * k * ry * 0.3;
+    }
+    g.save();
+    g.beginPath();
+    g.ellipse(ex, ey, rx, ry, 0, 0, Math.PI * 2);
+    g.clip();
     g.fillStyle = "#1A0208";
     g.beginPath();
-    g.ellipse(0, -r * 0.1, r * 0.075, r * 0.25 * eye, 0, 0, Math.PI * 2);
+    g.ellipse(ex + px, ey + py, r * 0.075, r * 0.25 * eye, 0, 0, Math.PI * 2);
     g.fill();
-    g.fillStyle = COLORS.white;
-    g.beginPath();
-    g.arc(r * 0.14, -r * 0.2 * eye, r * 0.05, 0, Math.PI * 2);
-    g.fill();
+    g.restore();
+    // the glint sits inside the eye, on the upper right of the pupil
+    if (eye > 0.4) {
+      g.fillStyle = COLORS.white;
+      g.beginPath();
+      g.arc(ex + px + r * 0.1, ey + py - ry * 0.4, r * 0.05, 0, Math.PI * 2);
+      g.fill();
+    }
   }
   // A wide mouth with fangs.
   g.fillStyle = "#2A0612";
   g.beginPath();
   g.moveTo(-r * 0.4, r * 0.24);
-  g.quadraticCurveTo(0, r * 0.68, r * 0.4, r * 0.24);
+  g.quadraticCurveTo(0, r * (0.68 + 0.16 * fury), r * 0.4, r * 0.24);
   g.quadraticCurveTo(0, r * 0.4, -r * 0.4, r * 0.24);
   g.fill();
   g.fillStyle = COLORS.white;
@@ -140,10 +166,9 @@ export function drawEnemy(g, x, y, r, lifeLeft, age = Infinity) {
  * @param {number} x
  * @param {number} y
  * @param {number} r
- * @param {number} [wave] -1..1, how far the raised hands lean to the side
+ * @param {number} [wave] -1..1, the waving hands: -1 apart, 1 swung in over the head
  */
 export function drawAlly(g, x, y, r, wave = 0) {
-  const sway = wave * r * 0.14 * MOTION.pace;
   g.save();
   g.translate(x, y);
   g.fillStyle = COLORS.sky;
@@ -166,19 +191,25 @@ export function drawAlly(g, x, y, r, wave = 0) {
   g.strokeStyle = COLORS.ink;
   g.lineCap = "round";
   g.lineJoin = "round";
-  // Arms raised from the shoulders, open hands at the top.
+  // Arms raised from the shoulders, waving over the head: the hands swing in toward each other
+  // and back out, a "don't shoot" signal. wave -1..1 maps from hands apart to nearly crossed.
+  const swing = ((wave + 1) / 2) * MOTION.pace; // 0 = apart, 1 = together
   g.lineWidth = r * 0.15;
-  g.beginPath();
-  g.moveTo(-r * 0.2, r * 0.12);
-  g.lineTo(-r * 0.5, -r * 0.18);
-  g.lineTo(-r * 0.5 + sway, -r * 0.5);
-  g.moveTo(r * 0.2, r * 0.12);
-  g.lineTo(r * 0.5, -r * 0.18);
-  g.lineTo(r * 0.5 + sway, -r * 0.5);
-  g.stroke();
   for (const side of [-1, 1]) {
+    const up = (-0.15 - 0.2 * swing) * side; // upper arm leans in from vertical-ish
+    const fore = (0.15 - 0.85 * swing) * side; // forearm: a little out when apart, well in when together
+    const sx = side * r * 0.2, sy = r * 0.12;
+    const elx = sx + Math.cos(-Math.PI / 2 + side * 0.85 + up) * r * 0.42;
+    const ely = sy + Math.sin(-Math.PI / 2 + side * 0.85 + up) * r * 0.42;
+    const hx = elx + Math.sin(fore) * r * 0.34;
+    const hy = ely - Math.cos(fore) * r * 0.34;
     g.beginPath();
-    g.arc(side * r * 0.5 + sway * 1.2, -r * 0.56, r * 0.11, 0, Math.PI * 2);
+    g.moveTo(sx, sy);
+    g.lineTo(elx, ely);
+    g.lineTo(hx, hy);
+    g.stroke();
+    g.beginPath();
+    g.arc(hx, hy, r * 0.11, 0, Math.PI * 2);
     g.fill();
   }
   // Head and shoulders.

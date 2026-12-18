@@ -1,7 +1,7 @@
 // @ts-check
 import { flickScore } from "../scoring.js";
 import { drawRange } from "../arena.js";
-import { drawAlly, drawEnemy, drawCover } from "../draw.js";
+import { AIM, drawAlly, drawEnemy, drawCover } from "../draw.js";
 
 /** How long a target takes to slide out from cover, and back in at the end of its life (ms). */
 export const PEEK_MS = 110;
@@ -197,7 +197,7 @@ export class FlickStage {
     if (t) {
       const p = this.targetPos(t, now);
       const left = Math.max(0, 1 - (now - t.born) / t.life);
-      if (t.kind === "enemy") drawEnemy(g, p.x, p.y, t.r, left, now - t.born);
+      if (t.kind === "enemy") drawEnemy(g, p.x, p.y, t.r, left, now - t.born, AIM);
       else drawAlly(g, p.x, p.y, t.r, Math.sin((now - t.born) / 70));
     }
     // Cover is drawn last so a target sliding out is partly hidden behind it.

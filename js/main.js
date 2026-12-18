@@ -9,7 +9,7 @@ import { Music } from "./music.js";
 import { Fx } from "./fx.js";
 import { Bot } from "./bot.js";
 import { mulberry32, range } from "./rng.js";
-import { COLORS, GOLD, MOTION, drawCenteredText, drawCrosshair, drawLockReticle, drawStageIcon, drawEnemy, drawAlly, drawDrone, drawGlider, drawRadar, drawGhostCrosshair } from "./draw.js";
+import { AIM, COLORS, GOLD, MOTION, drawCenteredText, drawCrosshair, drawLockReticle, drawStageIcon, drawEnemy, drawAlly, drawDrone, drawGlider, drawRadar, drawGhostCrosshair } from "./draw.js";
 import { playerType, statTopPct, statText, crowdAverage, paceRank, cardUrl, placeAmong, placeText } from "./profile.js";
 import { applyMovement, pointerLock } from "./input.js";
 import { setupOffline } from "./offline.js";
@@ -842,7 +842,7 @@ function drawIntroLegend(C, cx, cy, now) {
     drawDrone(g, cx + dx, cy, 28, 0.15, 0.2, true, 0, false, false, spin * 1.6);
     labels = [["WAIT", "rgba(255,255,255,0.75)"], ["HIT", GOLD]];
   } else if (C === FlickStage) {
-    drawEnemy(g, cx - dx, cy, 34, 0);
+    drawEnemy(g, cx - dx, cy, 34, 0, now, pointer);
     drawAlly(g, cx + dx, cy, 34, Math.sin(now / 70));
     labels = [["SHOOT", COLORS.coral], ["DON'T", COLORS.sky]];
   } else {
@@ -1050,6 +1050,9 @@ function frame() {
     g.translate(fx.shakeX, fx.shakeY);
     if (session.phase === "intro") drawIntro(session, now);
     else if (session.phase === "play") {
+      const eyeOn = bot ?? pointer;
+      AIM.x = eyeOn.x;
+      AIM.y = eyeOn.y;
       session.stage.render(g, W, H, now);
       stageEvents();
       trackEffects(now);
