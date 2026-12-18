@@ -49,7 +49,7 @@ The run holding today's #1 spot is kept as a ghost. While you play, a chip at th
 Both are switched on from the operator menu (Ctrl+Shift+O) and stay on until staff switch them off.
 
 - **Beat the Pro.** Staff press *Pro run* before a guest pro, a caster or a staff member plays. That one run is saved with a PRO badge, and every fan after it races the pro's ghost instead of the day's leader. The result screen says how far you were from the pro or that you beat them, beating the pro sets off the confetti, and the second screen counts how many fans have beaten the pro today.
-  - **The pro's line.** In the track stage the glider replays the pro's own crosshair from their run, labelled with their initials, so fans shadow the pro's hand instead of a computer path. The pro's path is smoothed and kept within 1.2 glider widths of the day's path, so the stage is no harder than usual and today's leaderboard stays fair. With the simulated player the two paths score within 3% of each other (a unit test checks this).
+  - **The pro's line.** In the track stage the glider replays the pro's own crosshair from their run, labeled with their initials, so fans shadow the pro's hand instead of a computer path. The pro's path is smoothed and kept within 1.2 glider widths of the day's path, so the stage is no harder than usual and today's leaderboard stays fair. With the simulated player the two paths score within 3% of each other (a unit test checks this).
   - **Your moment.** Most fans lose to the pro overall, so the result screen also finds the one moment you were better: a stage you won ("You beat PRO ACE at Flick: 1000 to 973."), a point where you were ahead on the same course ("12 s into Last Hit you were 2 CS ahead of PRO ACE.") or a long stretch on the pro's hand. The moment replaces the coaching tip on the phone card, so the thing fans share is the time they beat the pro.
 - **Team battle.** Two buttons under the initials let each player pick a side (staff type the team names in the operator menu, up to 12 letters). The second screen shows a tug-of-war bar between the two team averages, which moves visibly even when they are only a few dozen points apart, and names the leading team once both sides have at least three players. Players who skip the pick still go on the leaderboard.
 
@@ -59,13 +59,13 @@ After each run the result screen gives one tip, read from what you did. The tip 
 
 ## Skill card
 
-The result screen draws a three-axis radar of your stage scores over today's average and names your player type: Lightning (last hit), Sharpshooter (flick), Skyhawk (tracking) or All-Rounder. Each stat shows where it places today ("Top 14% today"), and the total shows your place among today's players ("#3 of 41 players today").
+The result screen draws a three-axis radar of your stage scores over today's average and names your player type: Lightning (last hit), Sharpshooter (flick), Skyhawk (tracking) or All-Rounder. Each stat shows where it places today ("Top 14% today" in the top half, "Ahead of 36% today" below it), and the total shows your place among today's players ("#3 of 41 players today").
 
 After you save, a QR code links to `card.html`, which redraws the card on your phone so you can save or share it. The scores travel in the part of the link after `#`, which browsers never send to a server, so the booth stores nothing about visitors online. The QR encoder is written in this repo and checked against the published Reed-Solomon example and the standard's format and version tables.
 
 ## Booth features
 
-- **Live view on the second screen.** While someone plays, the leaderboard screen shows their stage, progress, running score, where that pace would place them today and whose ghost they are racing, so the queue has something to watch.
+- **Live view on the second screen.** While someone plays, the leaderboard screen shows their stage, progress, running score, where that pace would place them today and whose ghost they are racing, so the queue has something to watch. During the track stage the panel mirrors the chase itself at 20 updates a second: the glider, the player's crosshair and their share on target. On a Beat the Pro day it reads "LIVE · ON PRO ACE'S HAND · 72%".
 - **Highlight replay.** When nobody has played for 20 seconds, the leaderboard screen replays the Track stage of today's #1 run, or the pro's run once a pro has played. It stops the moment someone starts.
 - **One-click start.** Double-click `booth/launch-booth.bat`. It serves the game from the booth PC itself with the PowerShell that ships with Windows, needs no admin rights, and opens the game full screen in Edge or Chrome. On the first click the leaderboard opens on the second screen, placed there with the browser's window management permission when it is granted. With one screen it stays closed, and staff can open it from the operator menu as a normal window. The server only answers requests from that PC and only serves files inside the game folder.
 - **Booth health.** The operator menu shows frame rate, the slowest recent frame, slow-frame count, uptime, runs since launch and memory. `?health=1` keeps that line on screen.
@@ -107,11 +107,11 @@ On a Windows booth PC, double-click `booth/launch-booth.bat` instead. It needs n
 
 ## Tests
 
-Open http://localhost:8766/tests/ in a browser. It runs 62 unit tests and a soak test that plays 1,000 complete runs with a simulated player. The unit tests cover scoring, initials, the leaderboard, each stage, the full session and QR encoding. They also cover the skill profile, the effects pool, pointer lock, last-hit timing, today's course, event modes, ghost record and replay, the pro's line, beat-the-pro moments, coaching, booth health, color vision, reduced motion, storage failures, the operator menu and per-setting rankings.
+Open http://localhost:8766/tests/ in a browser. It runs 63 unit tests and a soak test that plays 1,000 complete runs with a simulated player. The unit tests cover scoring, initials, the leaderboard, each stage, the full session and QR encoding. They also cover the skill profile, the effects pool, pointer lock, last-hit timing, today's course and the event modes. Others check the ghost record and replay, the pro's line, beat-the-pro moments, coaching and booth health. The rest cover color vision, reduced motion, storage failures, the operator menu, per-setting rankings and the leaderboard cap.
 
 From a terminal, `node tools/ci-test.mjs` (Node 22 or later) runs the same page in headless Chrome and exits with an error if any test or soak run fails. Before that it checks that every game module is listed in the offline cache (`sw.js`), so the booth never finds a file missing without Wi-Fi. GitHub Actions runs it on every push (`.github/workflows/tests.yml`) and posts the counts in the run summary. It needs no npm packages.
 
-Latest soak result: 1,000 runs, 0 failures, every run 82 seconds from the first click to the result. Cost per run went from 0.67 ms to 0.92 ms over the 1,000 runs because each save rewrites the stored list; the list is capped at 5,000 entries, which keeps that cost bounded.
+Latest soak result: 1,000 runs, 0 failures, every run 82 seconds from the first click to the result. Cost per run went from 0.67 ms to 0.92 ms over the 1,000 runs because each save rewrites the stored list; the list is capped at 5,000 entries, which keeps that cost bounded. The cap drops the oldest runs first but always keeps the all-time top 10.
 
 ## Code checks in WebStorm
 

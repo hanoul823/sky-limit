@@ -30,7 +30,7 @@
     <p>Your card is built from the link itself. Nothing about you is stored on a server.</p>
   </main>
   <script type="module">
-    import { parseCard, playerType, placeText } from "./js/profile.js";
+    import { parseCard, playerType, placeText, statText } from "./js/profile.js";
     import { tipText } from "./js/coach.js";
     import { momentShort } from "./js/moment.js";
     import { proName } from "./js/event.js";
@@ -80,7 +80,7 @@
 
       text(placeText(d.place, d.of, "that day"), W / 2, 1140, 36, COLORS.mint, 700);
       const labels = ["Last hit", "Flick", "Track"];
-      text(labels.map((l, i) => `${l} top ${d.statPct[i]}%`).join("   ·   "), W / 2, 1186, 28, "rgba(255,255,255,0.75)", 600);
+      text(labels.map((l, i) => `${l}: ${statText(d.statPct[i])}`).join("   ·   "), W / 2, 1186, 28, "rgba(255,255,255,0.75)", 600);
       // A moment the fan beat the pro is worth more on a shared card than a coaching tip.
       const vsPro = d.moment && d.pro ? `VS ${proName(d.pro)}: ${momentShort(d.moment)}` : "";
       const tip = vsPro || (tipText(d.tip) ? `COACH: ${tipText(d.tip)}` : "");

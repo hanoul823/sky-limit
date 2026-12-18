@@ -43,6 +43,14 @@ export function createBus(onMessage, storage) {
         }
       }
     },
+    /**
+     * Frequent, disposable updates (the live track view). Sent only over BroadcastChannel:
+     * the storage fallback would write to disk twenty times a second for something nobody keeps.
+     * @param {any} msg
+     */
+    postFast(msg) {
+      if (ch) ch.postMessage(msg);
+    },
     close() {
       if (ch) ch.close();
       window.removeEventListener("storage", onStorage);

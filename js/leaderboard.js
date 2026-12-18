@@ -14,6 +14,8 @@
 export const STORAGE_KEY = "skylimit.scores.v1";
 /** Hard cap so a week-long event can't fill storage or slow the board. */
 export const MAX_ENTRIES = 5000;
+/** The all-time best runs are kept when the cap drops the oldest entries. */
+export const KEEP_BEST = 10;
 
 /** @param {number} ts */
 export function dayOf(ts) {
@@ -57,7 +59,14 @@ export class Leaderboard {
 
   /** @param {Entry[]} list */
   save(list) {
-    const trimmed = list.length > MAX_ENTRIES ? list.slice(list.length - MAX_ENTRIES) : list;
+    let trimmed = list;
+    if (list.length > MAX_ENTRIES) {
+      // Drop the oldest runs, but never the all-time best: the board and the CSV still show them.
+      const best = new Set([...list].sort(compareEntries).slice(0, KEEP_BEST));
+      const recent = list.filter((e) => !best.has(e)).slice(-(MAX_ENTRIES - best.size));
+      const keep = new Set([...best, ...recent]);
+      trimmed = list.filter((e) => keep.has(e));
+    }
     this.storage.setItem(this.key, JSON.stringify(trimmed));
   }
 

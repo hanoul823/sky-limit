@@ -19,6 +19,7 @@
     .panel h2 { margin: 0 0 14px; color: var(--sky); letter-spacing: 0.14em; font-size: 20px; }
     #today li { font-size: clamp(18px, 2.8vh, 34px); padding: clamp(2px, 0.6vh, 10px) 0; grid-template-columns: 54px 200px 1fr; }
     #today li:nth-child(1) .pts { color: #ffd36b; }
+    li.empty { display: block; } /* one line of text, not squeezed into the rank column */
     #alltime li { font-size: 24px; }
     #latest { font-size: clamp(16px, 2.2vh, 22px); min-height: 1.4em; color: var(--mint); margin-top: clamp(6px, 1.2vh, 16px); }
     .flash { animation: flash 1.2s ease-out; }
@@ -91,7 +92,7 @@
         <div id="latest"></div>
       </section>
       <section class="panel hidden" id="highlight" aria-label="Today's highlight replay">
-        <h2>TRACK HIGHLIGHT</h2>
+        <h2 id="highlight-title">TRACK HIGHLIGHT</h2>
         <canvas id="highlight-canvas" aria-label="Replay of today's leading Track run"></canvas>
         <div id="highlight-caption"></div>
       </section>
@@ -131,7 +132,7 @@
     import { daySeed, stageSeed } from "./js/course.js";
     import { mulberry32 } from "./js/rng.js";
     import { TrackStage } from "./js/stages/track.js";
-    import { drawGhostCrosshair } from "./js/draw.js";
+    import { drawGhostCrosshair, drawGlider, drawCrosshair } from "./js/draw.js";
     import { Sky } from "./js/sky.js";
 
     const storage = defaultStorage();
@@ -221,8 +222,96 @@
       highlightGhost = null;
       highlightStage = null;
       highlightChecked = false;
+      if (chase) return; // the live track view is using the panel
       el("highlight").classList.add("hidden");
       document.body.classList.remove("replaying");
+    }
+
+    // Live track view: while someone plays the track stage, the panel mirrors it at 20 Hz.
+    /** @type {any} latest chase message */
+    let chase = null;
+    let chaseAt = 0;
+    let chaseFrame = 0;
+    /** What is on screen, eased toward the latest message so 20 Hz updates look smooth. */
+    let shown = { gx: 0, gy: 0, px: 0, py: 0 };
+    /** @type {{ x: number, y: number }[]} */
+    let trail = [];
+    function onChase(m) {
+      if (![m.w, m.h, m.r, m.gx, m.gy, m.px, m.py, m.pct].every(Number.isFinite) || m.w <= 0 || m.h <= 0) return;
+      const fresh = !chase;
+      chase = m;
+      chaseAt = performance.now();
+      if (fresh) {
+        stopHighlight();
+        shown = { gx: m.gx, gy: m.gy, px: m.px, py: m.py };
+        trail = [];
+        el("highlight-title").textContent = "LIVE · TRACK";
+        el("highlight").classList.remove("hidden");
+        document.body.classList.add("replaying");
+        chaseFrame = requestAnimationFrame(drawChase);
+      }
+      const who = typeof m.who === "string" ? m.who.slice(0, 12) : "";
+      el("highlight-caption").textContent = `LIVE · ${who ? `ON ${who}'S HAND` : "TRACK"} · ${Math.round(m.pct)}%`;
+    }
+    function endChase() {
+      if (!chase) return;
+      chase = null;
+      if (chaseFrame) cancelAnimationFrame(chaseFrame);
+      chaseFrame = 0;
+      el("highlight").classList.add("hidden");
+      document.body.classList.remove("replaying");
+    }
+    function drawChase(now) {
+      chaseFrame = 0;
+      if (!chase) return;
+      if (now - chaseAt > 700) { endChase(); return; } // the stage ended or the game window closed
+      const m = chase;
+      const k = reducedMotion() ? 1 : 0.35;
+      for (const key of ["gx", "gy", "px", "py"]) shown[key] += (m[key] - shown[key]) * k;
+      trail.push({ x: shown.gx, y: shown.gy });
+      if (trail.length > 45) trail.shift();
+      const canvas = /** @type {HTMLCanvasElement} */ (el("highlight-canvas"));
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const pw = Math.max(1, Math.round(rect.width * dpr)), ph = Math.max(1, Math.round(rect.height * dpr));
+      if (canvas.width !== pw) canvas.width = pw;
+      if (canvas.height !== ph) canvas.height = ph;
+      const g = canvas.getContext("2d");
+      if (!g) return;
+      // Same framing as the replay: zoom to the part of the screen the glider uses.
+      const scale = Math.min(canvas.width / (m.w * 0.72 + 140), canvas.height / ((m.h - 100) * 0.68 + 140));
+      const left = canvas.width / 2 - (m.w / 2) * scale;
+      const top = canvas.height / 2 - ((m.h + 100) / 2) * scale;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      highlightSky.render(g, canvas.width, canvas.height, reducedMotion() ? 0 : now);
+      const at = (/** @type {number} */ x, /** @type {number} */ y) => ({ x: left + x * scale, y: top + y * scale });
+      g.save();
+      g.beginPath();
+      trail.forEach((p, i) => { const q = at(p.x, p.y); if (i === 0) g.moveTo(q.x, q.y); else g.lineTo(q.x, q.y); });
+      g.strokeStyle = "rgba(142,197,255,0.45)";
+      g.lineWidth = 3 * dpr;
+      g.stroke();
+      g.restore();
+      const gl = at(shown.gx, shown.gy);
+      const prev = trail.length > 1 ? at(trail[trail.length - 2].x, trail[trail.length - 2].y) : gl;
+      const r = Math.max(14 * dpr, m.r * scale * 1.4); // a touch larger than to scale, to read from the queue
+      drawGlider(g, gl.x, gl.y, r, Math.atan2(gl.y - prev.y, gl.x - prev.x), !!m.locked);
+      const who = typeof m.who === "string" ? m.who.slice(0, 12) : "";
+      if (who) {
+        g.save();
+        g.font = `700 ${Math.round(15 * dpr)}px "Chakra Petch", sans-serif`;
+        g.textAlign = "center";
+        g.fillStyle = "rgba(255,255,255,0.85)";
+        g.fillText(`${who}'S HAND`, gl.x, gl.y - r - 10 * dpr);
+        g.restore();
+      }
+      const me = at(shown.px, shown.py);
+      g.save();
+      g.translate(me.x, me.y);
+      g.scale(1.4 * dpr, 1.4 * dpr);
+      drawCrosshair(g, 0, 0);
+      g.restore();
+      chaseFrame = requestAnimationFrame(drawChase);
     }
     function startHighlight() {
       if (highlightChecked || highlightGhost) return;
@@ -249,6 +338,7 @@
         durationMs: duration, hard: ghost.hard,
       });
       highlightStartedAt = performance.now();
+      el("highlight-title").textContent = "TRACK HIGHLIGHT";
       el("highlight-caption").textContent = `${ps ? "BEAT THE PRO · " : "TODAY'S #1 · "}${ghost.initials} · ${ghost.total}`;
       el("highlight").classList.remove("hidden");
       document.body.classList.add("replaying");
@@ -411,8 +501,9 @@
         el("live").classList.remove("idle");
         return;
       }
+      if (msg && msg.type === "chase") { onChase(msg); return; }
       if (msg && msg.type === "live") { showLive(msg); return; }
-      if (msg && msg.type === "live-end") { endLive(msg); return; }
+      if (msg && msg.type === "live-end") { endChase(); endLive(msg); return; }
       if (msg && msg.type === "settings") {
         boardSettings = { hard: msg.hard === true, daily: msg.daily === true };
         if (typeof msg.calm === "boolean") remoteCalm = msg.calm;

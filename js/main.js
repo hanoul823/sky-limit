@@ -10,7 +10,7 @@ import { Fx } from "./fx.js";
 import { Bot } from "./bot.js";
 import { mulberry32, range } from "./rng.js";
 import { COLORS, GOLD, drawCenteredText, drawCrosshair, drawEnemy, drawAlly, drawRadar, drawGhostCrosshair } from "./draw.js";
-import { playerType, statTopPct, crowdAverage, paceRank, cardUrl, placeAmong, placeText } from "./profile.js";
+import { playerType, statTopPct, statText, crowdAverage, paceRank, cardUrl, placeAmong, placeText } from "./profile.js";
 import { applyMovement, pointerLock } from "./input.js";
 import { setupOffline } from "./offline.js";
 import { daySeed } from "./course.js";
@@ -33,6 +33,7 @@ const SAVED_RETURN_MS = 15000; // after saving → back to title (time to scan t
 const COUNT_UP_MS = 1400;      // score count-up on the result screen
 const QR_CELL_PX = 8;          // whole pixels per QR module, so every module is the same size
 const LIVE_EVERY_MS = 250;     // how often the leaderboard window hears about the run in progress
+const CHASE_EVERY_MS = 50;     // the track stage is mirrored on the leaderboard window at 20 Hz
 const CONFETTI = [COLORS.coral, COLORS.sky, COLORS.mint, "#FFD36B", COLORS.white];
 
 const params = new URLSearchParams(location.search);
@@ -44,7 +45,14 @@ const radarCanvas = /** @type {HTMLCanvasElement} */ (el("res-radar"));
 const qrCanvas = /** @type {HTMLCanvasElement} */ (el("res-qr"));
 const storage = defaultStorage();
 const board = new Leaderboard(storage);
-const bus = createBus((msg) => { if (msg?.type === "refresh" || msg?.type === "score" || msg?.type === "settings") renderTitleBoard(); }, storage);
+const bus = createBus((msg) => {
+  // Another game window changed the event settings: pick them up so this one never saves stale ones.
+  if (msg?.type === "refresh") {
+    eventCfg = loadEvent(storage);
+    refreshOperator();
+  }
+  if (msg?.type === "refresh" || msg?.type === "score" || msg?.type === "settings") renderTitleBoard();
+}, storage);
 const sky = new Sky(7);
 // Canvas text only uses a web font once it is loaded, so ask for both weights up front.
 void document.fonts?.load('700 40px "Chakra Petch"').catch(() => {});
@@ -259,9 +267,13 @@ function startRun(withBot = false) {
  */
 function pickRival(s, day, raceable) {
   const todays = board.today(settings);
-  const live = (/** @type {import("./ghost.js").Ghost | null} */ g) => (g && todays.some((e) => e.id === g.id) ? g : null); // its score may have been cleared
-  const pro = raceable && !proRun ? live(proStore.load(day, s.seed, settings.hard)) : null;
-  ghost = pro ?? (raceable ? live(ghostStore.load(day, s.seed, settings.hard)) : null);
+  // A ghost is raced only while it still belongs to the score it stands for. If a newer record's
+  // ghost could not be saved (storage full) or a score was cleared, there is no ghost rather than a wrong one.
+  const leaderId = board.topToday(1, settings)[0]?.id;
+  const proId = proStats(todays)?.pro.id;
+  const match = (/** @type {import("./ghost.js").Ghost | null} */ g, /** @type {string | undefined} */ id) => (g && g.id === id ? g : null);
+  const pro = raceable && !proRun ? match(proStore.load(day, s.seed, settings.hard), proId) : null;
+  ghost = pro ?? (raceable ? match(ghostStore.load(day, s.seed, settings.hard), leaderId) : null);
   racingPro = !!pro;
   s.follow = pro ? { track: pro.track, who: proName(pro.initials) } : null;
 }
@@ -322,7 +334,7 @@ function showResult(sum, isDemo) {
   el("res-track").textContent = `${Math.round(sum.trackRatio * 100)}%`;
   const crowd = lastProfile.avg !== null;
   ["res-react-p", "res-acc-p", "res-track-p"].forEach((id, i) => {
-    el(id).textContent = crowd ? `Top ${lastProfile.statPct[i]}% today` : "";
+    el(id).textContent = crowd ? `${statText(lastProfile.statPct[i])} today` : "";
   });
   const pl = placeAmong(sum.total, others);
   const ps = proStats(todays);
@@ -516,6 +528,7 @@ canvas.addEventListener("pointerdown", (ev) => {
   }
   if (!lock.locked()) lock.request(); // re-lock after Esc
   const p = lock.locked() ? pointer : toLocal(ev);
+  pointer = p; // a touch that lands without moving still moves the crosshair
   // ev.timeStamp uses the same clock as performance.now(), and is closer to the real click.
   const outcome = session.pointerDown(p.x, p.y, ev.timeStamp || performance.now());
   feedback(outcome, p.x, p.y);
@@ -873,6 +886,26 @@ function raceGhost(now, dt) {
 }
 
 // ---------- live view on the leaderboard screen ----------
+let lastChaseAt = -Infinity;
+/**
+ * Mirror the track stage on the leaderboard window: the glider (on a Beat the Pro day, the pro's hand)
+ * and the player's crosshair, so the line can watch the chase.
+ * @param {number} now
+ */
+function postChase(now) {
+  const st = session?.stage;
+  if (!(st instanceof TrackStage) || now - lastChaseAt < CHASE_EVERY_MS) return;
+  lastChaseAt = now;
+  const gl = st.pos(now);
+  const px = bot ? bot.x : pointer.x, py = bot ? bot.y : pointer.y;
+  bus.postFast({
+    type: "chase", w: W, h: H, r: Math.round(st.radius()),
+    gx: Math.round(gl.x), gy: Math.round(gl.y), px: Math.round(px), py: Math.round(py),
+    locked: st.locked, pct: st.totalMs ? Math.round((100 * st.onMs) / st.totalMs) : 0,
+    who: st.follow ? st.follow.who : null, demo: !!bot,
+  });
+}
+
 /** @param {number} now */
 function postLive(now) {
   if (!session || now - lastLiveAt < LIVE_EVERY_MS) return;
@@ -943,9 +976,15 @@ function frame() {
   if (mode === "title") {
     drawGhosts(now);
     if (settings.demo && now - lastInputAt > 20000 && now - modeAt > 20000) startRun(true);
+  } else if (mode === "play" && session && !bot && now - lastInputAt > IDLE_ABORT_MS) {
+    // Checked before the run advances: a window left in the background must not finish an abandoned run.
+    abortRun();
   } else if (mode === "play" && session) {
     if (bot) {
       for (const o of bot.step(session, now, dt)) feedback(o, bot.x, bot.y);
+    } else if (session.phase === "play") {
+      // A new stage starts with the crosshair where it already is, even before the next mouse move.
+      session.pointerMove(pointer.x, pointer.y);
     }
     session.update(now);
     music.intensity = session.progress();
@@ -962,10 +1001,10 @@ function frame() {
     g.restore();
     updateHud();
     postLive(now);
+    postChase(now);
     if (bot) drawCrosshair(g, bot.x, bot.y);
     else drawCrosshair(g, pointer.x, pointer.y);
     if (session.phase === "finished") finishRun();
-    else if (!bot && now - lastInputAt > IDLE_ABORT_MS) abortRun();
   } else if (mode === "result" || mode === "saved") {
     fx.render(g);
     if (mode === "result" && lastSummary) {

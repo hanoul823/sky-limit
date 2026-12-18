@@ -5,7 +5,7 @@ import {
   STAGE_MAX, LAST_HIT_BEST_MS, LAST_HIT_WORST_MS, LAST_HIT_DAMAGE,
 } from "../js/scoring.js";
 import { normalizeInitials, isBlocked, publicInitials } from "../js/initials.js";
-import { Leaderboard, MemoryKV, SafeStorage, dayOf, MAX_ENTRIES, STORAGE_KEY } from "../js/leaderboard.js";
+import { Leaderboard, MemoryKV, SafeStorage, dayOf, MAX_ENTRIES, KEEP_BEST, STORAGE_KEY } from "../js/leaderboard.js";
 import { LastHitStage, lastHitLabel } from "../js/stages/lasthit.js";
 import { FlickStage } from "../js/stages/flick.js";
 import { TrackStage } from "../js/stages/track.js";
@@ -256,7 +256,7 @@ export const tests = [
 
 // ---------- polish features (A/B/C) ----------
 import { gfMul, rsDivisor, rsRemainder, formatBits, versionBits, encodeQR, decodeQR, dataCodewords, alignmentPositions } from "../js/qr.js";
-import { playerType, statTopPct, crowdAverage, paceRank, cardUrl, parseCard, PLAYER_TYPES, placeAmong, placeText } from "../js/profile.js";
+import { playerType, statTopPct, statText, crowdAverage, paceRank, cardUrl, parseCard, PLAYER_TYPES, placeAmong, placeText } from "../js/profile.js";
 import { applyMovement } from "../js/input.js";
 import { Fx, MAX_PARTICLES } from "../js/fx.js";
 
@@ -336,6 +336,10 @@ tests.push(
     // 3 runs with scores + you = 4 places
     eq(statTopPct([600, 50, 950], today).join(","), "50,100,25");
     eq(statTopPct([900, 900, 900], today).join(","), "25,25,25", "tie with the best counts as first");
+    eq(statText(25), "Top 25%");
+    eq(statText(50), "Top 50%");
+    eq(statText(64), "Ahead of 36%", "the bottom half sees who they beat");
+    eq(statText(100), "Room to climb", "never 'Top 100%'");
     eq(/** @type {number[]} */ (crowdAverage(today)).join(","), "500,500,500");
     eq(crowdAverage([]), null);
     eq(statTopPct([1, 2, 3], []).join(","), "100,100,100");
@@ -868,5 +872,22 @@ tests.push(
     const plain = parseCard(cardUrl("https://example.test/card.html", {
       initials: "ABC", total: 1800, scores: [600, 600, 600], place: 3, of: 10, statPct: [20, 30, 40], day: "2027-01-05" }).split("#")[1]);
     eq(plain?.moment, null, "cards without a pro have no moment");
+  }],
+
+  ["leaderboard cap drops the oldest runs but keeps the all-time best", () => {
+    const lb = new Leaderboard(new MemoryKV(), () => 0);
+    const e = (/** @type {number} */ i, /** @type {number} */ total) => ({ id: `e${i}`, initials: "AAA", total, reactionMs: 0, accuracy: 0, trackRatio: 0, rank: "", ts: i, day: "2027-01-05" });
+    const list = [e(0, 2990), e(1, 2980)];
+    for (let i = 2; i < MAX_ENTRIES + 50; i++) list.push(e(i, 1000 + (i % 500)));
+    lb.save(list);
+    const kept = lb.all();
+    eq(kept.length, MAX_ENTRIES);
+    eq(lb.topAll(2).map((x) => x.id).join(","), "e0,e1", "the oldest runs are the all-time best and stay");
+    eq(kept[kept.length - 1].id, `e${MAX_ENTRIES + 49}`, "the newest run is kept");
+    ok(!kept.some((x) => x.id === "e2"), "an ordinary old run is dropped");
+    ok(KEEP_BEST >= 5, "keeps at least the all-time top 5 the board shows");
+    const small = new Leaderboard(new MemoryKV(), () => 0);
+    small.save([e(1, 5), e(2, 6)]);
+    eq(small.all().map((x) => x.id).join(","), "e1,e2", "under the cap nothing changes");
   }],
 );

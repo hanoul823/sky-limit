@@ -95,15 +95,37 @@ Two things were corrected after that:
 
 ## After Junie: the pro's line
 
-A review of the game as a judge would see it found it well built for a booth but close to the aim trainers the brief lists as examples. Claude Code then made Beat the Pro days play differently: in the track stage the glider replays the pro's own recorded mouse path, so fans follow the pro's hand. The result screen and phone card also show the one moment each fan beat the pro. To keep the leaderboard fair, the pro's path stays within 1.2 glider widths of the day's path. A unit test plays both paths with the simulated player and fails if their scores drift more than 3% apart.
+A review of the game as a judge would see it found it well-built for a booth but close to the aim trainers the brief lists as examples. Claude Code then made Beat the Pro days play differently: in the track stage the glider replays the pro's own recorded mouse path, so fans follow the pro's hand. The result screen and phone card also show the one moment each fan beat the pro. To keep the leaderboard fair, the pro's path stays within 1.2 glider widths of the day's path. A unit test plays both paths with the simulated player and fails if their scores drift more than 3% apart.
 
 The same pass found a problem left over from round 2. Junie had moved the operator menu rules into a new file, `js/operator.js`, but the offline cache list in `sw.js` didn't include it, so a booth PC without Wi-Fi could have failed to load the game. The file is now listed, and `tools/ci-test.mjs` fails if any game module is missing from that list.
+
+## Following up every subagent finding
+
+Junie's two subagents reported 16 findings in round 1, and Junie passed on the top five. Each of the 16 has since been checked against the code:
+
+| Finding | Where it stands |
+|---|---|
+| A full storage freezes the result screen (reported by both subagents) | Fixed by Junie in round 2 |
+| Operator menu: Enter saves a player's result, and the menu outlives a reset (2 findings) | Fixed by Junie in round 2 |
+| A lower pro run replaces the pro's ghost | Fixed by Junie in round 2 |
+| Hard and random-course runs share a leaderboard | Fixed by Junie in round 2 |
+| Without BroadcastChannel the second screen gets no live updates | Fixed by Junie in round 2, along with the storage fix, though the prompt didn't ask for it |
+| Full storage at startup hides the saved scores | Gone after round 2: the new storage adapter reads first and only falls back when a write fails |
+| A failed ghost write leaves an old ghost to race | Fixed: a ghost is raced only while it belongs to today's leader or the pro shown on screen |
+| Event settings drift apart in two game windows | Fixed: a window reloads the settings when another one changes them |
+| The 5,000-entry cap can drop the all-time record | Fixed: the cap keeps the all-time top 10 |
+| A window left in the background can finish an abandoned run | Fixed: the idle check runs before the run advances |
+| A new track stage ignores the pointer until it moves, and a touch that lands without moving doesn't move the crosshair | Fixed |
+| Pointer lock can fail and play goes on | Kept: the game should stay playable without the lock, and a click re-locks it |
+| Two game windows saving at the same moment can lose a score | Not fixed: a booth runs one game window, and the leaderboard window never writes scores |
+| Flick hits are compared at the same moment, but a faster player sees the next target sooner | Kept: the chip races who has more hits at each moment, which is the race we want |
+| No keyboard or non-visual play (Junie's own finding) | Out of scope for this game |
 
 ## Results
 
 | | Before Junie | After round 2 | After round 3 | After the pro's line |
 |---|---|---|---|---|
-| Unit tests passing | 52 | 56 | 57 | 62 |
+| Unit tests passing | 52 | 56 | 57 | 63 |
 | Failures in 1,000 simulated runs | 0 | 0 | 0 | 0 |
 | WebStorm inspection problems | 0 | 0 (8 before the review) | 0 | 0 |
 
@@ -118,7 +140,6 @@ The replay was also checked in a browser: it starts after 20 seconds without a p
 
 ## Still open
 
-- Junie's subagents reported other issues that haven't been checked or fixed yet. Examples are event settings getting out of step when two game windows are open, and the all-time record dropping off the list after 5,000 saved runs.
 - The difficulty is tuned with a simulated player. Playtests with real people come next.
 
 ## Check it yourself
