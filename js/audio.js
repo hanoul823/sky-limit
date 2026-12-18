@@ -48,8 +48,9 @@ export class Sfx {
    * @param {number} vol
    * @param {BiquadFilterType} filter
    * @param {number} freq filter frequency in Hz
+   * @param {number} [at] seconds from now, timed on the audio clock rather than a timer
    */
-  noise(dur, vol, filter, freq) {
+  noise(dur, vol, filter, freq, at = 0) {
     if (!this.enabled || !this.ctx) return;
     const c = this.ctx;
     if (!this.noiseBuf) {
@@ -63,21 +64,27 @@ export class Sfx {
     f.type = filter;
     f.frequency.value = freq;
     const gain = c.createGain();
-    gain.gain.setValueAtTime(vol, c.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + dur);
+    const t0 = c.currentTime + at;
+    gain.gain.setValueAtTime(vol, t0);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     src.connect(f).connect(gain).connect(c.destination);
-    src.start();
-    src.stop(c.currentTime + dur);
+    src.start(t0);
+    src.stop(t0 + dur);
     src.onended = () => { src.disconnect(); f.disconnect(); gain.disconnect(); };
   }
 
   hit() { this.tone(880, 0.09, "triangle", 0.18, 1320); }
-  /** A drone breaking up: the hit chime, a metal crunch and its propellers clattering away. */
+  /**
+   * A drone breaking up. The loudest, sharpest part (a snap and a metal crunch) lands on the
+   * click itself; the propellers' clatter after it stays quiet, or the ear takes it for the hit
+   * and the sound feels late.
+   */
   droneBreak() {
+    this.noise(0.025, 0.25, "highpass", 3000);
     this.hit();
-    this.noise(0.14, 0.22, "bandpass", 2600);
-    this.tone(1760, 0.05, "square", 0.05);
-    [55, 110, 170].forEach((ms, i) => setTimeout(() => this.noise(0.03, 0.12, "highpass", 4000 + i * 900), ms));
+    this.noise(0.12, 0.28, "bandpass", 1800);
+    this.tone(1760, 0.04, "square", 0.05);
+    [0.04, 0.075].forEach((at, i) => this.noise(0.02, 0.03, "highpass", 5000 + i * 900, at));
   }
   /**
    * A monster popping: the streak chime over a wet, falling splat.
