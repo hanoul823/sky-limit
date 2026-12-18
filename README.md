@@ -33,7 +33,7 @@ Built for Category 3 (Event Mini Game) of the Cloud9 x JetBrains "Sky's The Limi
 ## The run
 
 1. **Last Hit** (20 s). Waves of four drones lose health on their own. When a drone's bar turns gold it is low enough for your hit: click it before the window closes or the lane takes it. Clicking a drone before its bar turns gold costs 30 points. The score counts how many drones you took and how fast you clicked after the gold appeared, and the windows get shorter with each wave. It still measures reaction time, with a cue that MOBA players already know.
-2. **Flick** (30 s). Targets peek out from behind three cover panels and slide back after a moment. Hit the coral diamonds and leave the round blue allies alone. Targets shrink and expire faster as the stage goes on.
+2. **Flick** (30 s). Targets peek out from behind three cover panels and slide back after a moment. Hit the spiky one-eyed space monsters and leave the blue allies alone: a person with both hands up, the "don't shoot" figure of a shooting range. Targets shrink and expire faster as the stage goes on.
 3. **Track** (25 s). Keep the crosshair on a glider that speeds up and changes direction. On a Beat the Pro day the glider flies the pro's line instead (see below).
 
 Each stage scores 0–1000. The total maps to a Sky Rank: Cumulus, Nimbus, Jetstream, Stratosphere, Orbit.
@@ -55,7 +55,7 @@ Both are switched on from the operator menu (Ctrl+Shift+O) and stay on until sta
 
 ## Coaching
 
-After each run the result screen gives one tip, read from what you did. The tip comes from your weakest stage that has something specific to say. For example: "You clicked 3 drones before their bar turned gold (−30 each). Wait for the gold." or "3 of your misses landed to the right of the diamond. Stop the flick a little sooner." The tip also travels with the phone card.
+After each run the result screen gives one tip, read from what you did. The tip comes from your weakest stage that has something specific to say. For example: "You clicked 3 drones before their bar turned gold (−30 each). Wait for the gold." or "3 of your misses landed to the right of the monster. Stop the flick a little sooner." The tip also travels with the phone card.
 
 ## Skill card
 
@@ -69,7 +69,7 @@ After you save, a QR code links to `card.html`, which redraws the card on your p
 - **Highlight replay.** When nobody has played for 20 seconds, the leaderboard screen replays the Track stage of today's #1 run, or the pro's run once a pro has played. It stops the moment someone starts.
 - **One-click start.** Double-click `booth/launch-booth.bat`. It serves the game from the booth PC itself with the PowerShell that ships with Windows, needs no admin rights, and opens the game full screen in Edge or Chrome. On the first click the leaderboard opens on the second screen, placed there with the browser's window management permission when it is granted. With one screen it stays closed, and staff can open it from the operator menu as a normal window. The server only answers requests from that PC and only serves files inside the game folder.
 - **Booth health.** The operator menu shows frame rate, the slowest recent frame, slow-frame count, uptime, runs since launch and memory. `?health=1` keeps that line on screen.
-- **Color vision and motion.** Enemies and allies differ by shape (diamond vs. round) as well as color, and the tests check that the colors stay distinct under simulated protanopia, deuteranopia and tritanopia. `?motion=low`, the operator menu or the system's reduce-motion setting stops the screen shake and pulsing and cuts particles and confetti.
+- **Color vision and motion.** Enemies and allies differ by shape (spiky vs. round) as well as color, and the tests check that the colors stay distinct under simulated protanopia, deuteranopia and tritanopia. `?motion=low`, the operator menu or the system's reduce-motion setting stops the screen shake and pulsing and cuts particles and confetti.
 - **Works offline.** Scores live in the booth PC's browser storage. The hosted build caches every file on first load and plays from that cache while it refreshes in the background, so a dropped venue Wi-Fi does not stop the line. A file is only replaced by a response of the right type, so a Wi-Fi login page can never overwrite the game. Served from localhost, the service worker stays off (`?sw=1` turns it on for testing).
 - **Safe on two monitors.** During a run the game locks the mouse to its own window and moves the crosshair from raw mouse movement. A wide flick can't carry the cursor onto the leaderboard screen and click it. `?lock=0` turns this off.
 - **Fair reaction timing.** Last-hit time counts from the frame that first shows the gold bar, so a slower PC or a 30 Hz screen adds no time to your result.

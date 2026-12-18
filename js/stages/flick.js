@@ -8,7 +8,7 @@ export const PEEK_MS = 110;
 
 /**
  * Stage 2: targets peek out from behind cover, like an opponent swinging an angle.
- * Hit the coral diamonds, leave the blue allies alone.
+ * Hit the spiky coral monsters, leave the blue allies alone.
  * Targets get smaller and shorter-lived as the stage goes on.
  *
  * @typedef {{ x: number, y: number, r: number, born: number, life: number, kind: "enemy" | "ally",
@@ -17,7 +17,7 @@ export const PEEK_MS = 110;
  */
 export class FlickStage {
   static title = "FLICK";
-  static hint = "Hit the diamonds as they peek. Never the round blue allies.";
+  static hint = "Shoot the monsters as they peek. Never the allies with hands up.";
   /**
    * The firing range drawn behind this stage, also during its intro.
    * @param {CanvasRenderingContext2D} g

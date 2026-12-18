@@ -4,6 +4,9 @@ import { lastHitScore, LAST_HIT_DAMAGE } from "../scoring.js";
 import { drawDrone, DISPLAY } from "../draw.js";
 import { drawLane, drawHoverShadow } from "../arena.js";
 
+/** Shortest time between two drones turning gold, so you can take one and still reach the next. */
+export const LAST_HIT_GAP_MS = 350;
+
 /**
  * Word shown under each last hit.
  * @param {number} ms time from the bar turning gold to the click
@@ -68,8 +71,20 @@ export class LastHitStage {
     const perWave = 4;
     for (let wave = 0; 300 + wave * waveEvery + 1300 < this.duration - 900; wave++) {
       const spawnAt = 300 + wave * waveEvery;
+      // When each drone of the wave turns gold, at least LAST_HIT_GAP_MS apart: two bars turning gold
+      // together left one of them impossible to take. Random times in a shorter range, sorted, then
+      // pushed apart by the gap, keep them random and still inside 1.3 to 3.7 s after the spawn.
+      const opens = Array.from({ length: perWave }, () => range(this.rng, 1300, 3700 - (perWave - 1) * LAST_HIT_GAP_MS))
+        .sort((a, b) => a - b)
+        .map((o, j) => spawnAt + o + j * LAST_HIT_GAP_MS);
+      // Which lane position turns gold first is random too.
+      for (let j = opens.length - 1; j > 0; j--) {
+        const m = Math.floor(this.rng() * (j + 1));
+        [opens[j], opens[m]] = [opens[m], opens[j]];
+      }
       for (let i = 0; i < perWave; i++) {
-        const openAt = Math.min(spawnAt + range(this.rng, 1300, 3700), this.duration - 900);
+        const openAt = opens[i];
+        if (openAt > this.duration - 900) continue; // a shortened stage ends before this one would turn gold
         const k = openAt / this.duration;
         const window = (700 - 280 * k) * (this.hard ? 0.85 : 1);
         // Health drops in uneven chunks until it is low enough for your hit.
@@ -78,8 +93,10 @@ export class LastHitStage {
         /** @type {{ at: number, hp: number }[]} */
         const ticks = [];
         let hp = 100;
+        const step = (openAt - spawnAt - 450) / (n + 1);
+        const jitter = Math.min(120, step / 3); // small enough that the chunks keep their order
         for (let j = 1; j <= n; j++) {
-          const at = spawnAt + 450 + ((openAt - spawnAt - 450) * j) / (n + 1) + range(this.rng, -120, 120);
+          const at = spawnAt + 450 + step * j + range(this.rng, -jitter, jitter);
           hp = Math.max(LAST_HIT_DAMAGE + 4, hp - range(this.rng, 8, (hp - LAST_HIT_DAMAGE) / (n - j + 1) * 1.6));
           ticks.push({ at, hp: Math.round(hp) });
         }

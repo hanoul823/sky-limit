@@ -6,7 +6,7 @@ import {
 } from "../js/scoring.js";
 import { normalizeInitials, isBlocked, publicInitials } from "../js/initials.js";
 import { Leaderboard, MemoryKV, SafeStorage, dayOf, MAX_ENTRIES, KEEP_BEST, STORAGE_KEY } from "../js/leaderboard.js";
-import { LastHitStage, lastHitLabel } from "../js/stages/lasthit.js";
+import { LastHitStage, lastHitLabel, LAST_HIT_GAP_MS } from "../js/stages/lasthit.js";
 import { FlickStage } from "../js/stages/flick.js";
 import { TrackStage } from "../js/stages/track.js";
 import { Session, INTRO_MS } from "../js/session.js";
@@ -161,6 +161,23 @@ export const tests = [
     ok(last.closeAt - last.openAt < first.closeAt - first.openAt, "late windows are shorter");
     eq(lastHitLabel(200), "LIGHTNING!");
     eq(lastHitLabel(500), "JUST IN TIME");
+  }],
+
+  ["last-hit stage: no two bars turn gold at once, so every drone can be taken", () => {
+    for (let seed = 1; seed <= 300; seed++) {
+      for (const hard of [false, true]) {
+        for (const durationMs of [20000, 8000, 6000]) {
+          const st = new LastHitStage({ rng: mulberry32(seed), now: 0, w: 1280, h: 800, durationMs, hard });
+          const opens = st.drones.map((d) => d.openAt).sort((a, b) => a - b);
+          for (let i = 1; i < opens.length; i++) ok(opens[i] - opens[i - 1] >= LAST_HIT_GAP_MS - 1e-6, `seed ${seed}: two drones turn gold ${Math.round(opens[i] - opens[i - 1])} ms apart`);
+          ok(st.drones.every((d) => d.closeAt <= durationMs), "every window closes before the stage ends");
+          for (const d of st.drones) {
+            ok(d.openAt - d.spawnAt >= 1300 && d.openAt - d.spawnAt <= 3700, "turns gold 1.3 to 3.7 s after it appears");
+            for (let j = 1; j < d.ticks.length; j++) ok(d.ticks[j].at > d.ticks[j - 1].at, "health drops in order");
+          }
+        }
+      }
+    }
   }],
 
   ["flick stage: enemy hit, ally hit, empty click", () => {

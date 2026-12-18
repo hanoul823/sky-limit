@@ -40,7 +40,8 @@ export function drawCenteredText(g, text, x, y, size, color) {
 }
 
 /**
- * Enemy marker: a coral diamond with a shrinking timer ring.
+ * Enemy marker: a spiky coral space monster with one slit-pupil eye, fangs and a shrinking timer ring.
+ * The spikes keep it apart from the round allies by shape as well as color.
  * @param {CanvasRenderingContext2D} g
  * @param {number} x
  * @param {number} y
@@ -55,18 +56,65 @@ export function drawEnemy(g, x, y, r, lifeLeft) {
   g.beginPath();
   g.arc(0, 0, r + 8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * lifeLeft);
   g.stroke();
-  g.rotate(Math.PI / 4);
-  g.fillStyle = COLORS.coral;
+  // Spiky body: ten points, the two at the top drawn longer as horns.
+  const spikes = 10;
+  g.beginPath();
+  for (let i = 0; i < spikes * 2; i++) {
+    const a = -Math.PI / 2 + Math.PI / spikes + (i * Math.PI) / spikes;
+    const horn = i === spikes * 2 - 2 || i === 0;
+    const rr = i % 2 === 0 ? r * (horn ? 1.12 : 0.98) : r * 0.72;
+    if (i === 0) g.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    else g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+  }
+  g.closePath();
+  const body = g.createRadialGradient(0, -r * 0.2, r * 0.1, 0, 0, r * 1.05);
+  body.addColorStop(0, COLORS.coralSoft);
+  body.addColorStop(0.45, COLORS.coral);
+  body.addColorStop(1, "#B8243F");
+  g.fillStyle = body;
   g.shadowColor = COLORS.coral;
-  g.shadowBlur = 18;
-  g.fillRect(-r * 0.72, -r * 0.72, r * 1.44, r * 1.44);
+  g.shadowBlur = 20;
+  g.fill();
+  g.shadowBlur = 0;
+  g.strokeStyle = "#5A0E22";
+  g.lineWidth = Math.max(1.5, r * 0.06);
+  g.lineJoin = "round";
+  g.stroke();
+  // One big yellow eye with a slit pupil.
+  g.fillStyle = "#FFE27A";
+  g.beginPath();
+  g.ellipse(0, -r * 0.1, r * 0.36, r * 0.28, 0, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = "#1A0208";
+  g.beginPath();
+  g.ellipse(0, -r * 0.1, r * 0.075, r * 0.25, 0, 0, Math.PI * 2);
+  g.fill();
   g.fillStyle = COLORS.white;
-  g.fillRect(-r * 0.2, -r * 0.2, r * 0.4, r * 0.4);
+  g.beginPath();
+  g.arc(r * 0.14, -r * 0.2, r * 0.05, 0, Math.PI * 2);
+  g.fill();
+  // A wide mouth with fangs.
+  g.fillStyle = "#2A0612";
+  g.beginPath();
+  g.moveTo(-r * 0.4, r * 0.24);
+  g.quadraticCurveTo(0, r * 0.68, r * 0.4, r * 0.24);
+  g.quadraticCurveTo(0, r * 0.4, -r * 0.4, r * 0.24);
+  g.fill();
+  g.fillStyle = COLORS.white;
+  for (const [fx, len] of [[-0.21, 0.16], [-0.07, 0.1], [0.07, 0.1], [0.21, 0.16]]) {
+    g.beginPath();
+    g.moveTo(r * (fx - 0.055), r * 0.31);
+    g.lineTo(r * (fx + 0.055), r * 0.31);
+    g.lineTo(r * fx, r * (0.31 + len));
+    g.closePath();
+    g.fill();
+  }
   g.restore();
 }
 
 /**
- * Ally marker: a sky-blue circle with a wing mark. Do not shoot.
+ * Ally marker: a sky-blue disc with a person holding both hands up, the "don't shoot" figure of a
+ * shooting range, so it reads as a person to spare before anyone learns the colors.
  * @param {CanvasRenderingContext2D} g
  * @param {number} x
  * @param {number} y
@@ -82,13 +130,47 @@ export function drawAlly(g, x, y, r) {
   g.arc(0, 0, r, 0, Math.PI * 2);
   g.fill();
   g.shadowBlur = 0;
-  g.strokeStyle = COLORS.ink;
-  g.lineWidth = 5;
-  g.lineCap = "round";
+  g.strokeStyle = COLORS.white;
+  g.lineWidth = Math.max(2, r * 0.08);
   g.beginPath();
-  g.moveTo(-r * 0.5, r * 0.05);
-  g.quadraticCurveTo(0, -r * 0.55, r * 0.5, r * 0.05);
+  g.arc(0, 0, r * 0.94, 0, Math.PI * 2);
   g.stroke();
+  // The figure is cut off at the rim, like someone standing behind a window.
+  g.beginPath();
+  g.arc(0, 0, r * 0.9, 0, Math.PI * 2);
+  g.clip();
+  g.fillStyle = COLORS.ink;
+  g.strokeStyle = COLORS.ink;
+  g.lineCap = "round";
+  g.lineJoin = "round";
+  // Arms raised from the shoulders, open hands at the top.
+  g.lineWidth = r * 0.15;
+  g.beginPath();
+  g.moveTo(-r * 0.2, r * 0.12);
+  g.lineTo(-r * 0.5, -r * 0.18);
+  g.lineTo(-r * 0.5, -r * 0.5);
+  g.moveTo(r * 0.2, r * 0.12);
+  g.lineTo(r * 0.5, -r * 0.18);
+  g.lineTo(r * 0.5, -r * 0.5);
+  g.stroke();
+  for (const side of [-1, 1]) {
+    g.beginPath();
+    g.arc(side * r * 0.5, -r * 0.56, r * 0.11, 0, Math.PI * 2);
+    g.fill();
+  }
+  // Head and shoulders.
+  g.beginPath();
+  g.arc(0, -r * 0.2, r * 0.2, 0, Math.PI * 2);
+  g.fill();
+  g.beginPath();
+  g.moveTo(-r * 0.34, r);
+  g.lineTo(-r * 0.34, r * 0.24);
+  g.quadraticCurveTo(-r * 0.34, r * 0.06, -r * 0.16, r * 0.06);
+  g.lineTo(r * 0.16, r * 0.06);
+  g.quadraticCurveTo(r * 0.34, r * 0.06, r * 0.34, r * 0.24);
+  g.lineTo(r * 0.34, r);
+  g.closePath();
+  g.fill();
   g.restore();
 }
 
