@@ -15,8 +15,12 @@ export const COLORS = {
 /** Gold marks a drone you can finish now. */
 export const GOLD = "#FFD36B";
 
-/** Reduced motion for the drawings: propellers stop and allies stop waving. Set from the game's motion setting. */
-export const MOTION = { calm: false };
+/**
+ * Reduced motion for the drawings. Small motion inside a target (propellers, waving hands) only
+ * slows down: Windows turns reduced motion on whenever "Animation effects" is off, and a drone
+ * with frozen propellers reads as broken. Shake, flashes and drifting move to the screen-wide fx.
+ */
+export const MOTION = { calm: false, /** speed of small in-target motion */ get pace() { return this.calm ? 0.5 : 1; } };
 
 export const FONT = `"Segoe UI", "Helvetica Neue", Arial, sans-serif`;
 /** Display face for big canvas text (bundled in assets/fonts, SIL OFL). */
@@ -87,7 +91,7 @@ export function drawEnemy(g, x, y, r, lifeLeft, age = Infinity) {
   g.lineJoin = "round";
   g.stroke();
   // One big yellow eye with a slit pupil. It snaps open as the monster peeks out.
-  const eye = MOTION.calm ? 1 : Math.min(1, Math.max(0, age / 160));
+  const eye = Math.min(1, Math.max(0, age / 160));
   if (eye < 0.15) {
     g.strokeStyle = "#1A0208";
     g.lineWidth = Math.max(2, r * 0.07);
@@ -139,7 +143,7 @@ export function drawEnemy(g, x, y, r, lifeLeft, age = Infinity) {
  * @param {number} [wave] -1..1, how far the raised hands lean to the side
  */
 export function drawAlly(g, x, y, r, wave = 0) {
-  const sway = MOTION.calm ? 0 : wave * r * 0.14;
+  const sway = wave * r * 0.14 * MOTION.pace;
   g.save();
   g.translate(x, y);
   g.fillStyle = COLORS.sky;
@@ -367,13 +371,19 @@ function drawQuad(g, r, open, lost, spin) {
     g.fill();
     g.stroke();
     // neighbors turn opposite ways, like a real quadcopter
-    const a = (i * Math.PI) / 3 + 0.4 + (i === 0 || i === 3 ? spin : -spin);
-    g.strokeStyle = lost ? "rgba(255,255,255,0.3)" : "rgba(255,255,255,0.75)";
-    g.lineWidth = Math.max(2, r * 0.07);
-    g.beginPath();
-    g.moveTo(p.x - Math.cos(a) * r * 0.36, p.y - Math.sin(a) * r * 0.36);
-    g.lineTo(p.x + Math.cos(a) * r * 0.36, p.y + Math.sin(a) * r * 0.36);
-    g.stroke();
+    const dir = i === 0 || i === 3 ? 1 : -1;
+    const a = (i * Math.PI) / 3 + 0.4 + dir * spin;
+    const blade = (/** @type {number} */ ang, /** @type {string} */ color) => {
+      g.strokeStyle = color;
+      g.beginPath();
+      g.moveTo(p.x - Math.cos(ang) * r * 0.38, p.y - Math.sin(ang) * r * 0.38);
+      g.lineTo(p.x + Math.cos(ang) * r * 0.38, p.y + Math.sin(ang) * r * 0.38);
+      g.stroke();
+    };
+    g.lineWidth = Math.max(2.5, r * 0.09);
+    // a faint blade trailing behind the real one, so the turn shows even in a still frame
+    if (spin && !lost) blade(a - dir * 0.45, "rgba(255,255,255,0.28)");
+    blade(a, lost ? "rgba(255,255,255,0.3)" : "rgba(255,255,255,0.92)");
     g.fillStyle = arm;
     g.beginPath();
     g.arc(p.x, p.y, r * 0.1, 0, Math.PI * 2);

@@ -751,7 +751,7 @@ function drawGhosts(now) {
     g.globalAlpha = 0.35 * Math.sin(age * Math.PI);
     if (gh.kind === "enemy") drawEnemy(g, gh.x, gh.y, gh.r, 1 - age, now - gh.at);
     else if (gh.kind === "ally") drawAlly(g, gh.x, gh.y, gh.r, Math.sin((now - gh.at) / 70));
-    else if (gh.kind === "drone") drawDrone(g, gh.x, gh.y, gh.r * 0.8, 0.6, 0.2, false, 0, false, false, MOTION.calm ? 0 : now * 0.018);
+    else if (gh.kind === "drone") drawDrone(g, gh.x, gh.y, gh.r * 0.8, 0.6, 0.2, false, 0, false, false, now * 0.018 * MOTION.pace);
     else drawGlider(g, gh.x + (MOTION.calm ? 0 : (age - 0.5) * 160), gh.y, gh.r * 0.9, 0, false);
     g.globalAlpha = 1;
   }
@@ -834,7 +834,7 @@ function drawIntro(s, now) {
  */
 function drawIntroLegend(C, cx, cy, now) {
   const dx = Math.min(360, W * 0.3);
-  const spin = MOTION.calm ? 0 : now * 0.018;
+  const spin = now * 0.018 * MOTION.pace;
   /** @type {[string, string][]} */
   let labels;
   if (C === LastHitStage) {
@@ -1060,7 +1060,8 @@ function frame() {
     updateHud();
     postLive(now);
     postChase(now);
-    const fire = settings.calm ? 0 : Math.max(0, 1 - (now - shotAt) / RECOIL_MS);
+    // the kick is small and answers your own click, so reduced motion only halves it
+    const fire = Math.max(0, 1 - (now - shotAt) / RECOIL_MS) * MOTION.pace;
     const aim = bot ?? pointer;
     const st = session.stage;
     if (session.phase === "play" && st instanceof TrackStage) drawLockReticle(g, aim.x, aim.y, st.radius(), st.locked);

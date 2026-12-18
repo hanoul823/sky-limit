@@ -20,7 +20,8 @@ export function lastHitLabel(ms) {
 
 /**
  * @typedef {{ fx: number, fy: number, spawnAt: number, ticks: { at: number, hp: number }[], openAt: number, closeAt: number,
- *   state: "alive" | "hit" | "lost", shownAt: number | null, endAt: number, earlyAt: number }} Drone
+ *   state: "alive" | "hit" | "lost", shownAt: number | null, endAt: number, earlyAt: number,
+ *   rot: number, rotAt: number }} Drone (rot and rotAt only turn the propellers on screen)
  * fx, fy: position as a share of the screen. spawnAt, ticks, openAt, closeAt: ms from the stage start.
  */
 
@@ -105,7 +106,7 @@ export class LastHitStage {
           fx: 0.2 + i * 0.2 + range(this.rng, -0.04, 0.04),
           fy: range(this.rng, 0.42, 0.72),
           spawnAt, ticks, openAt, closeAt: openAt + window,
-          state: "alive", shownAt: null, endAt: 0, earlyAt: -Infinity,
+          state: "alive", shownAt: null, endAt: 0, earlyAt: -Infinity, rot: 0, rotAt: 0,
         });
       }
     }
@@ -254,8 +255,11 @@ export class LastHitStage {
       drawHoverShadow(g, p.x, p.y, r, fade * (d.state === "lost" ? 0.4 : 1));
       g.save();
       g.globalAlpha = fade;
+      // propellers speed up once the drone turns gold; the angle carries over so they don't jump
+      if (d.state !== "lost") d.rot += Math.min(100, now - (d.rotAt || now)) * (open ? 0.03 : 0.018) * MOTION.pace;
+      d.rotAt = now;
       drawDrone(g, p.x, p.y + Math.sin(now / 300 + d.fx * 9) * 3, r, this.hp(d, t) / 100, LAST_HIT_DAMAGE / 100, open, left,
-        now - d.earlyAt < 260, d.state === "lost", d.state === "lost" || MOTION.calm ? 0 : now * (open ? 0.03 : 0.018));
+        now - d.earlyAt < 260, d.state === "lost", d.rot);
       g.restore();
     }
     if (now - this.lastAt < 650) {
