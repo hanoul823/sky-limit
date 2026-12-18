@@ -65,7 +65,7 @@ After you save, a QR code links to `card.html`, which redraws the card on your p
 
 ## Booth features
 
-- **Live view on the second screen.** While someone plays, the leaderboard screen shows their stage, progress, running score, where that pace would place them today and whose ghost they are racing, so the queue has something to watch. During the track stage the panel mirrors the chase itself at 20 updates a second: the glider, the player's crosshair and their share on target. On a Beat the Pro day it reads "LIVE · ON PRO ACE'S HAND · 72%".
+- **Live view on the second screen.** While someone plays, the leaderboard screen shows their stage, progress, running score, where that pace would place them today and whose ghost they are racing, so the queue has something to watch. During the track stage the panel mirrors the chase itself at 20 updates a second: the glider, the player's crosshair and their share on target. On a Beat the Pro day it reads "LIVE · ON PRO ACE'S HAND · 72%". The live chase needs `BroadcastChannel`, which every supported browser has.
 - **Highlight replay.** When nobody has played for 20 seconds, the leaderboard screen replays the Track stage of today's #1 run, or the pro's run once a pro has played. It stops the moment someone starts.
 - **One-click start.** Double-click `booth/launch-booth.bat`. It serves the game from the booth PC itself with the PowerShell that ships with Windows, needs no admin rights, and opens the game full screen in Edge or Chrome. On the first click the leaderboard opens on the second screen, placed there with the browser's window management permission when it is granted. With one screen it stays closed, and staff can open it from the operator menu as a normal window. The server only answers requests from that PC and only serves files inside the game folder.
 - **Booth health.** The operator menu shows frame rate, the slowest recent frame, slow-frame count, uptime, runs since launch and memory. `?health=1` keeps that line on screen.
@@ -107,11 +107,11 @@ On a Windows booth PC, double-click `booth/launch-booth.bat` instead. It needs n
 
 ## Tests
 
-Open http://localhost:8766/tests/ in a browser. It runs 63 unit tests and a soak test that plays 1,000 complete runs with a simulated player. The unit tests cover scoring, initials, the leaderboard, each stage, the full session and QR encoding. They also cover the skill profile, the effects pool, pointer lock, last-hit timing, today's course and the event modes. Others check the ghost record and replay, the pro's line, beat-the-pro moments, coaching and booth health. The rest cover color vision, reduced motion, storage failures, the operator menu, per-setting rankings and the leaderboard cap.
+Open http://localhost:8766/tests/ in a browser. It runs 65 unit tests and a soak test that plays 1,000 complete runs with a simulated player. The unit tests cover scoring, initials, the leaderboard, each stage, the full session and QR encoding. They also cover the skill profile, the effects pool, pointer lock, last-hit timing, today's course and the event modes. Others check the ghost record and replay, the pro's line, beat-the-pro moments, coaching and booth health. The rest cover color vision, reduced motion, storage failures, the operator menu, per-setting rankings and the leaderboard cap.
 
 From a terminal, `node tools/ci-test.mjs` (Node 22 or later) runs the same page in headless Chrome and exits with an error if any test or soak run fails. Before that it checks that every game module is listed in the offline cache (`sw.js`), so the booth never finds a file missing without Wi-Fi. GitHub Actions runs it on every push (`.github/workflows/tests.yml`) and posts the counts in the run summary. It needs no npm packages.
 
-Latest soak result: 1,000 runs, 0 failures, every run 82 seconds from the first click to the result. Cost per run went from 0.67 ms to 0.92 ms over the 1,000 runs because each save rewrites the stored list; the list is capped at 5,000 entries, which keeps that cost bounded. The cap drops the oldest runs first but always keeps the all-time top 10.
+Latest soak result: 1,000 runs, 0 failures, every run 82 seconds from the first click to the result. Cost per run went from 0.73 ms to 0.94 ms over the 1,000 runs because each save rewrites the stored list; the list is capped at 5,000 entries, which keeps that cost bounded. The cap drops the oldest runs first but always keeps the all-time top 10.
 
 ## Code checks in WebStorm
 

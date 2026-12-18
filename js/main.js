@@ -14,7 +14,7 @@ import { playerType, statTopPct, statText, crowdAverage, paceRank, cardUrl, plac
 import { applyMovement, pointerLock } from "./input.js";
 import { setupOffline } from "./offline.js";
 import { daySeed } from "./course.js";
-import { GhostRecorder, GhostStore, ghostPos, ghostHitsBy, PRO_GHOST_KEY } from "./ghost.js";
+import { GhostRecorder, GhostStore, ghostPos, ghostHitsBy, matchesTrackDuration, PRO_GHOST_KEY } from "./ghost.js";
 import { loadEvent, saveEvent, proStats, teamStats, cleanTeamName, proName, shouldReplaceProGhost } from "./event.js";
 import { coachTip, tipText } from "./coach.js";
 import { beatMoment, momentText } from "./moment.js";
@@ -37,6 +37,8 @@ const CHASE_EVERY_MS = 50;     // the track stage is mirrored on the leaderboard
 const CONFETTI = [COLORS.coral, COLORS.sky, COLORS.mint, "#FFD36B", COLORS.white];
 
 const params = new URLSearchParams(location.search);
+const gameId = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID()
+  : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 const el = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
 
 const canvas = /** @type {HTMLCanvasElement} */ (el("game"));
@@ -100,6 +102,9 @@ let boardOpened = false;
 let mode = "title";
 /** @type {Session | null} */
 let session = null;
+window.addEventListener("pagehide", () => {
+  if (session) bus.post({ type: "live-end", gameId, aborted: true });
+});
 /** @type {Bot | null} */
 let bot = null;
 /** @type {Summary | null} */
@@ -251,7 +256,7 @@ function startRun(withBot = false) {
   lastInputAt = performance.now();
   demoResult = false;
   setMode("play");
-  bus.post({ type: "live-start" });
+  bus.post({ type: "live-start", gameId });
   if (!bot) {
     music.start();
     lock.request();
@@ -271,7 +276,9 @@ function pickRival(s, day, raceable) {
   // ghost could not be saved (storage full) or a score was cleared, there is no ghost rather than a wrong one.
   const leaderId = board.topToday(1, settings)[0]?.id;
   const proId = proStats(todays)?.pro.id;
-  const match = (/** @type {import("./ghost.js").Ghost | null} */ g, /** @type {string | undefined} */ id) => (g && g.id === id ? g : null);
+  const duration = s.durations.track ?? 25000;
+  const match = (/** @type {import("./ghost.js").Ghost | null} */ g, /** @type {string | undefined} */ id) =>
+    (g && g.id === id && matchesTrackDuration(g, duration) ? g : null);
   const pro = raceable && !proRun ? match(proStore.load(day, s.seed, settings.hard), proId) : null;
   ghost = pro ?? (raceable ? match(ghostStore.load(day, s.seed, settings.hard), leaderId) : null);
   racingPro = !!pro;
@@ -280,7 +287,7 @@ function pickRival(s, day, raceable) {
 
 function abortRun() {
   lock.release();
-  bus.post({ type: "live-end", aborted: true });
+  bus.post({ type: "live-end", gameId, aborted: true });
   session = null;
   bot = null;
   music.stop();
@@ -296,7 +303,7 @@ function finishRun() {
     seed: session.seed, daily: session.daily, hard: session.hard,
     trackWidth: W, trackHeight: H, trackDurationMs: session.durations.track ?? 25000,
   };
-  bus.post({ type: "live-end", demo: !!bot, total: sum.total, rank: sum.rank });
+  bus.post({ type: "live-end", gameId, demo: !!bot, total: sum.total, rank: sum.rank });
   session = null;
   lock.release();
   music.stop();
@@ -867,7 +874,7 @@ function raceGhost(now, dt) {
   } else if (st instanceof TrackStage && st.follow) {
     // The glider is the pro's hand, so their ring would sit on it: show how well you shadow them instead.
     const mine = st.totalMs ? Math.round((100 * st.onMs) / st.totalMs) : 0;
-    setHudBest(`ON ${who}'S HAND  ${mine}%`);
+    setHudBest(st.onHand ? `ON ${who}'S HAND  ${mine}%` : `TRACK  ·  YOU ${mine}%`);
   } else if (st instanceof TrackStage) {
     const t = now - st.start;
     const p = ghostPos(ghost.track, t, W, H);
@@ -899,10 +906,10 @@ function postChase(now) {
   const gl = st.pos(now);
   const px = bot ? bot.x : pointer.x, py = bot ? bot.y : pointer.y;
   bus.postFast({
-    type: "chase", w: W, h: H, r: Math.round(st.radius()),
+    type: "chase", gameId, w: W, h: H, r: Math.round(st.radius()),
     gx: Math.round(gl.x), gy: Math.round(gl.y), px: Math.round(px), py: Math.round(py),
     locked: st.locked, pct: st.totalMs ? Math.round((100 * st.onMs) / st.totalMs) : 0,
-    who: st.follow ? st.follow.who : null, demo: !!bot,
+    who: st.follow ? st.follow.who : null, onHand: st.onHand, demo: !!bot,
   });
 }
 
@@ -915,7 +922,7 @@ function postLive(now) {
   const pace = today.totals.length ? paceRank(done, today.totals, STAGES.length) : null;
   const C = STAGES[Math.min(session.index, STAGES.length - 1)];
   bus.post({
-    type: "live", demo: !!bot, stage: C.title, step: Math.min(session.index + 1, STAGES.length), of: STAGES.length,
+    type: "live", gameId, demo: !!bot, stage: C.title, step: Math.min(session.index + 1, STAGES.length), of: STAGES.length,
     progress: session.progress(), running: Math.round(done.reduce((a, b) => a + b, 0) + partial),
     pace: pace ? pace.rank : null, players: today.totals.length,
     racing: ghost ? `${racingPro ? proName(ghost.initials) : ghost.initials} · ${ghost.total}` : null,

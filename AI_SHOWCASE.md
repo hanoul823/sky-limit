@@ -1,6 +1,6 @@
 # How SKY LIMIT was built with AI and JetBrains tools
 
-SKY LIMIT is an 80-second aim test for esports booths. I built it alone, directing two AI coding agents: Claude Code (Anthropic) wrote the first version, and JetBrains Junie reviewed it, fixed four problems and added a feature. WebStorm checked the code of both.
+SKY LIMIT is an 80-second aim test for esports booths. I built it alone, directing two AI coding agents: Claude Code (Anthropic) wrote the first version, and JetBrains Junie reviewed it, fixed four problems and added a feature. Later, Junie reviewed the features Claude Code added after that and fixed what it found. WebStorm checked the code of both.
 
 This page shows what each one did, including the prompts, what Junie found, and what had to be corrected afterward.
 
@@ -10,7 +10,7 @@ This page shows what each one did, including the prompts, what Junie found, and 
 |---|---|
 | **Me** | Set the direction, sent Junie its prompts in Air, and decide what gets published |
 | **Claude Code** | Wrote the first version, the tests and the docs. Drafted the Junie prompts, then reviewed, corrected, tested and committed Junie's changes. It also did part of the WebStorm setup on my PC and approved two of Junie's read-only commands |
-| **Junie**, in JetBrains Air inside WebStorm 2026.3.1 | Reviewed the whole game, fixed four problems and built the highlight replay. It ran on GPT-6.1 Terra |
+| **Junie**, in JetBrains Air inside WebStorm 2026.3.1 | Reviewed the whole game, fixed four problems and built the highlight replay. In round 4 it reviewed Claude Code's newer features and fixed five problems in them. It ran on GPT-6.1 Terra |
 | **WebStorm inspections** | Checked the code before each round was committed, with the profile in [`.idea/inspectionProfiles`](.idea/inspectionProfiles/Project_Default.xml) |
 
 ## WebStorm: from 157 problems to 0
@@ -99,6 +99,53 @@ A review of the game as a judge would see it found it well-built for a booth but
 
 The same pass found a problem left over from round 2. Junie had moved the operator menu rules into a new file, `js/operator.js`, but the offline cache list in `sw.js` didn't include it, so a booth PC without Wi-Fi could have failed to load the game. The file is now listed, and `tools/ci-test.mjs` fails if any game module is missing from that list.
 
+## Round 4: Junie reviews Claude Code's new features
+
+The pro's line, the beat-the-pro moment and the live chase on the second screen were written by Claude Code alone, so they went back to Junie the same way as round 1: a review first, with no code changed, then a second prompt with only the fixes that held up.
+
+<details>
+<summary>The review prompt</summary>
+
+```text
+You are reviewing two new commits in SKY LIMIT, a browser aim test for esports event booths (plain ES modules, no build step, JSDoc with // @ts-check). Another AI agent, Claude Code, wrote them; I want an independent review before the submission. Read README.md (the "Event modes" part) first, then run: git diff 6b72c0c..cc56cec -- js board.html card.html
+[... a short description of each feature ...]
+Check these questions in particular:
+1. Fairness: can the pro's line be much harder or easier than the normal path for some pro runs (short, jittery, or idle pro runs, or a pro run from a different screen size)?
+2. Is the moment ever wrong or misleading: credited when the fan did not really beat the pro at that point, or picked in the wrong priority?
+3. Booth day: can the live chase flood or stall the second screen, leak memory, or leave the panel stuck on screen if the game window closes mid-run?
+4. Anything that breaks the existing modes (normal day, team battle, calm/reduced motion, hard mode, two game windows).
+List up to 6 real problems, ranked. [...] Do not change any code yet.
+```
+
+</details>
+
+Junie split the work across three subagents. The live-chase one finished. The other two stopped making progress on a `git show` call and sat for 45 minutes until I stopped them. A follow-up prompt asked Junie to read the files directly without subagents, and it then returned a ranked list of six problems.
+
+The top three were in the pro's line, and they were real:
+
+- **The line followed the pro even when the pro had lost the glider.** The pull toward the pro's hand was capped at 1.2 glider widths, so where the pro's crosshair was far off, fans chased a point that was neither the pro's hand nor the day's path.
+- **A 6-second test run could become the pro's line.** A pro run saved from the short `?quick=1` mode was followed in full-length runs, and the "PRO'S HAND" label stayed on after the recording ended.
+- **"You stayed on the pro's hand for 4 s" could be untrue.** The streak counted time on the glider, not on the hand.
+
+Claude Code checked each finding against the code and kept five, plus Junie's note that a closed game window left "NOW PLAYING" up for 20 seconds. The one left as it is: the chase needs `BroadcastChannel`, which every browser a booth would use has.
+
+<details>
+<summary>The fix prompt</summary>
+
+```text
+Thanks. I checked each finding against the code. Please fix these, and only these:
+1. Pro's line (findings 1 and 3): in js/stages/track.js, follow the pro's hand only while it was near the day's path. Up to FOLLOW_MAX_DEV radii away keep the current behaviour; beyond that, fade the pull back to the day's path, reaching zero at twice FOLLOW_MAX_DEV. Show the "<WHO>'S HAND" label only while the glider is actually on the pro's hand. Count the streak used by beatMoment (bestStreakMs) only while the glider is on the pro's hand, so "You stayed on PRO X's hand" is always true.
+2. Short recordings (finding 2): in js/main.js pickRival, race or follow a ghost (pro or leader) only if its trackDurationMs (missing means 25000) equals the current session's Track duration.
+3. Two game windows (finding 4): give each game window a random id and send it with live, chase and live-end messages. board.html follows one window at a time: it ignores chase frames and live-end from other windows while the current one is still sending, and takes over after 700 ms of silence. Also post live-end on pagehide so a closed game window clears NOW PLAYING at once.
+4. Reduced motion (finding 5): in board.html the board's own preference (?motion=low or prefers-reduced-motion) always wins; a message from the game can turn calm on but never off. In calm mode draw the chase as a still frame at most once a second, without the trail.
+Leave the BroadcastChannel fallback (finding 6) as it is; add one sentence to README.md saying the live chase needs BroadcastChannel, which every supported browser has.
+Keep the code style: JSDoc types, // @ts-check, no new dependencies, no build step. Add a unit test in tests/unit.js for 1 and 2, run node tools/ci-test.mjs 200, and tell me which files you changed and the test counts. Do not commit.
+```
+
+</details>
+
+Junie changed six files and added two tests. Node.js still wasn't on its PATH, so it couldn't run them and said so. Claude Code reviewed the patch and ran the checks: 65 of 65 tests pass, 1,000 simulated runs fail 0 times, and WebStorm reports 0 problems. A browser check fed the second screen from two fake game windows at once. It followed only the first, ignored the other's live-end, and switched to the second 700 ms after the first went quiet. With `?motion=low` the chase redrew about once a second. This round needed no corrections to Junie's code.
+
 ## Following up every subagent finding
 
 Junie's two subagents reported 16 findings in round 1, and Junie passed on the top five. Each of the 16 has since been checked against the code:
@@ -123,11 +170,11 @@ Junie's two subagents reported 16 findings in round 1, and Junie passed on the t
 
 ## Results
 
-| | Before Junie | After round 2 | After round 3 | After the pro's line |
-|---|---|---|---|---|
-| Unit tests passing | 52 | 56 | 57 | 63 |
-| Failures in 1,000 simulated runs | 0 | 0 | 0 | 0 |
-| WebStorm inspection problems | 0 | 0 (8 before the review) | 0 | 0 |
+| | Before Junie | After round 2 | After round 3 | After the pro's line | After round 4 |
+|---|---|---|---|---|---|
+| Unit tests passing | 52 | 56 | 57 | 63 | 65 |
+| Failures in 1,000 simulated runs | 0 | 0 | 0 | 0 | 0 |
+| WebStorm inspection problems | 0 | 0 (8 before the review) | 0 | 0 | 0 |
 
 The replay was also checked in a browser: it starts after 20 seconds without a player and stops when a run starts.
 
@@ -136,6 +183,7 @@ The replay was also checked in a browser: it starts after 20 seconds without a p
 - **Have a second agent review the first one's work.** Claude Code's tests covered the cases it had thought of. Junie started from the question "what breaks during a full day at a booth?" and found others.
 - **Ask for the review and the fixes separately.** With no code changed in round 1, each finding could be checked and two of them turned down.
 - **Review the fixes too, and look at the real screen.** Both of Junie's patches needed corrections that no unit test caught. The worst one showed up only in a full-size screenshot with realistic data.
+- **Send new features back for review.** Claude Code's own tests for the pro's line passed, including a fairness test. Junie still found three ways the feature could mislead a fan.
 - **Put the test runtime on the PATH first.** Junie could have caught some of this itself with Node.js available.
 
 ## Still open

@@ -417,7 +417,7 @@ tests.push(
 
 // ---------- today's course, ghost race, coaching, booth health, color vision ----------
 import { daySeed, stageSeed } from "../js/course.js";
-import { GhostRecorder, GhostStore, ghostPos, ghostHitsBy, selectReplayGhost, GHOST_KEY, PRO_GHOST_KEY } from "../js/ghost.js";
+import { GhostRecorder, GhostStore, ghostPos, ghostHitsBy, matchesTrackDuration, selectReplayGhost, GHOST_KEY, PRO_GHOST_KEY } from "../js/ghost.js";
 import { loadEvent, saveEvent, cleanTeamName, proStats, shouldReplaceProGhost, teamStats, teamLeader, teamSplit, proName, EVENT_KEY } from "../js/event.js";
 import { coachTip, tipText, parseTip, TIPS } from "../js/coach.js";
 import { Health, healthLine } from "../js/health.js";
@@ -811,11 +811,56 @@ tests.push(
     eq(JSON.stringify(st.pos(0)), JSON.stringify(st.basePos(0)), "starts on the day's path while the pro was finding it");
     eq(followWeight(0), 0);
     eq(followWeight(5000), 1);
-    eq(JSON.stringify(followPoint({ x: 0, y: 0 }, { x: 30, y: 40 }, 10, 1)), JSON.stringify({ x: 6, y: 8 }), "capped along the same direction");
+    eq(JSON.stringify(followPoint({ x: 0, y: 0 }, { x: 30, y: 40 }, 50, 1)), JSON.stringify({ x: 30, y: 40 }), "full pull within the allowed deviation");
     eq(JSON.stringify(followPoint({ x: 1, y: 2 }, null, 10, 1)), JSON.stringify({ x: 1, y: 2 }), "past the recording, back to the day's path");
     eq(new TrackStage({ rng: mulberry32(1), now: 0, w: 1280, h: 800, follow: { track: [0, 1, 1], who: "P" } }).follow, null, "too short to follow");
     const plain = new Session({ now: 0, w: 1280, h: 800, seed });
     eq(plain.follow, null, "no pro, no pro's line");
+  }],
+
+  ["pro's line fades beyond the path and only counts a hand streak when it stays on the hand", () => {
+    const base = { x: 100, y: 100 };
+    eq(JSON.stringify(followPoint(base, { x: 110, y: 100 }, 10, 1)), JSON.stringify({ x: 110, y: 100 }), "full pull at FOLLOW_MAX_DEV");
+    eq(JSON.stringify(followPoint(base, { x: 115, y: 100 }, 10, 1)), JSON.stringify({ x: 105, y: 100 }), "half pull halfway through the fade");
+    eq(JSON.stringify(followPoint(base, { x: 120, y: 100 }, 10, 1)), JSON.stringify(base), "no pull at twice FOLLOW_MAX_DEV");
+
+    const seed = daySeed("2027-01-05");
+    const far = new TrackStage({ rng: mulberry32(stageSeed(seed, 2)), now: 0, w: 1280, h: 800, durationMs: 6000,
+      follow: { track: [0, 1000, 0, 6000, 1000, 0], who: "PRO X" } });
+    for (let now = 0; now < far.duration; now += 50) {
+      const p = far.pos(now);
+      far.pointerMove(p.x, p.y);
+      far.update(now);
+      if (now > far.grace) ok(far.locked, "the fan can stay on the glider");
+      ok(!far.onHand, "the far-away recorded hand is not labelled as the glider's position");
+    }
+    eq(far.result().bestStreakMs, 0, "staying on a glider away from the pro's hand is no hand streak");
+
+    const path = new TrackStage({ rng: mulberry32(stageSeed(seed, 2)), now: 0, w: 1280, h: 800, durationMs: 6000 });
+    const track = [];
+    for (let ms = 0; ms <= 6000; ms += 100) {
+      const p = path.basePos(ms);
+      track.push(ms, Math.round(p.x / 1280 * 1000), Math.round(p.y / 800 * 1000));
+    }
+    const near = new TrackStage({ rng: mulberry32(stageSeed(seed, 2)), now: 0, w: 1280, h: 800, durationMs: 6000,
+      follow: { track, who: "PRO X" } });
+    for (let now = 0; now < 2000; now += 50) {
+      const p = near.pos(now);
+      near.pointerMove(p.x, p.y);
+      near.update(now);
+    }
+    ok(near.onHand, "the glider is labelled when it follows the recorded hand");
+    ok(near.result().bestStreakMs > 0, "a real lock on the pro's hand can count toward the moment");
+  }],
+
+  ["ghosts race only when their Track duration matches, with legacy ghosts defaulting to 25 seconds", () => {
+    const legacy = { day: "2027-01-05", seed: 1, hard: false, id: "old", initials: "OLD", total: 1, lastHits: [], flickHits: [], track: [] };
+    eq(matchesTrackDuration(legacy, 25000), true, "missing duration means 25 seconds");
+    eq(matchesTrackDuration(legacy, 6000), false, "legacy ghosts do not race quick Tracks");
+    eq(matchesTrackDuration({ ...legacy, trackDurationMs: 6000 }, 6000), true, "equal explicit duration is compatible");
+    eq(matchesTrackDuration({ ...legacy, trackDurationMs: 25000 }, 6000), false, "a full-length ghost does not race a short Track");
+    eq(matchesTrackDuration(/** @type {any} */ ({ ...legacy, trackDurationMs: null }), 25000), false, "null is not a missing legacy duration");
+    eq(matchesTrackDuration(null, 25000), false, "a missing ghost is never compatible");
   }],
 
   ["pro's line: shadowing the pro is as hard as the day's path, so the leaderboard stays fair", () => {

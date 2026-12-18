@@ -144,9 +144,8 @@
     let boardSettings = { hard: query.get("hard") === "1", daily: query.get("course") !== "random" };
     const motionQuery = query.get("motion") === "low";
     const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
-    /** @type {boolean | null} */
-    let remoteCalm = null;
-    const reducedMotion = () => remoteCalm ?? (motionQuery || motionPreference.matches);
+    let remoteCalm = false;
+    const reducedMotion = () => motionQuery || motionPreference.matches || remoteCalm;
 
     function fill(ol, list, highlightId) {
       ol.className = "board";
@@ -232,6 +231,7 @@
     let chase = null;
     let chaseAt = 0;
     let chaseFrame = 0;
+    let lastCalmChaseDrawAt = -Infinity;
     /** What is on screen, eased toward the latest message so 20 Hz updates look smooth. */
     let shown = { gx: 0, gy: 0, px: 0, py: 0 };
     /** @type {{ x: number, y: number }[]} */
@@ -245,19 +245,22 @@
         stopHighlight();
         shown = { gx: m.gx, gy: m.gy, px: m.px, py: m.py };
         trail = [];
+        lastCalmChaseDrawAt = -Infinity;
         el("highlight-title").textContent = "LIVE · TRACK";
         el("highlight").classList.remove("hidden");
         document.body.classList.add("replaying");
         chaseFrame = requestAnimationFrame(drawChase);
       }
       const who = typeof m.who === "string" ? m.who.slice(0, 12) : "";
-      el("highlight-caption").textContent = `LIVE · ${who ? `ON ${who}'S HAND` : "TRACK"} · ${Math.round(m.pct)}%`;
+      el("highlight-caption").textContent = `LIVE · ${who && m.onHand ? `ON ${who}'S HAND` : "TRACK"} · ${Math.round(m.pct)}%`;
     }
     function endChase() {
       if (!chase) return;
       chase = null;
       if (chaseFrame) cancelAnimationFrame(chaseFrame);
       chaseFrame = 0;
+      lastCalmChaseDrawAt = -Infinity;
+      trail = [];
       el("highlight").classList.add("hidden");
       document.body.classList.remove("replaying");
     }
@@ -266,10 +269,19 @@
       if (!chase) return;
       if (now - chaseAt > 700) { endChase(); return; } // the stage ended or the game window closed
       const m = chase;
-      const k = reducedMotion() ? 1 : 0.35;
+      const calm = reducedMotion();
+      if (calm && now - lastCalmChaseDrawAt < 1000) {
+        chaseFrame = requestAnimationFrame(drawChase);
+        return;
+      }
+      if (calm) lastCalmChaseDrawAt = now;
+      const k = calm ? 1 : 0.35;
       for (const key of ["gx", "gy", "px", "py"]) shown[key] += (m[key] - shown[key]) * k;
-      trail.push({ x: shown.gx, y: shown.gy });
-      if (trail.length > 45) trail.shift();
+      if (calm) trail = [];
+      else {
+        trail.push({ x: shown.gx, y: shown.gy });
+        if (trail.length > 45) trail.shift();
+      }
       const canvas = /** @type {HTMLCanvasElement} */ (el("highlight-canvas"));
       const rect = canvas.getBoundingClientRect();
       const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -283,21 +295,21 @@
       const left = canvas.width / 2 - (m.w / 2) * scale;
       const top = canvas.height / 2 - ((m.h + 100) / 2) * scale;
       g.setTransform(1, 0, 0, 1, 0, 0);
-      highlightSky.render(g, canvas.width, canvas.height, reducedMotion() ? 0 : now);
+      highlightSky.render(g, canvas.width, canvas.height, calm ? 0 : now);
       const at = (/** @type {number} */ x, /** @type {number} */ y) => ({ x: left + x * scale, y: top + y * scale });
       g.save();
       g.beginPath();
-      trail.forEach((p, i) => { const q = at(p.x, p.y); if (i === 0) g.moveTo(q.x, q.y); else g.lineTo(q.x, q.y); });
+      if (!calm) trail.forEach((p, i) => { const q = at(p.x, p.y); if (i === 0) g.moveTo(q.x, q.y); else g.lineTo(q.x, q.y); });
       g.strokeStyle = "rgba(142,197,255,0.45)";
       g.lineWidth = 3 * dpr;
       g.stroke();
       g.restore();
       const gl = at(shown.gx, shown.gy);
-      const prev = trail.length > 1 ? at(trail[trail.length - 2].x, trail[trail.length - 2].y) : gl;
+      const prev = !calm && trail.length > 1 ? at(trail[trail.length - 2].x, trail[trail.length - 2].y) : gl;
       const r = Math.max(14 * dpr, m.r * scale * 1.4); // a touch larger than to scale, to read from the queue
       drawGlider(g, gl.x, gl.y, r, Math.atan2(gl.y - prev.y, gl.x - prev.x), !!m.locked);
       const who = typeof m.who === "string" ? m.who.slice(0, 12) : "";
-      if (who) {
+      if (who && m.onHand) {
         g.save();
         g.font = `700 ${Math.round(15 * dpr)}px "Chakra Petch", sans-serif`;
         g.textAlign = "center";
@@ -395,10 +407,17 @@
       else highlightFrame = 0;
     }
     function refreshHighlightMotion() {
-      if (!highlightGhost) return;
-      if (highlightFrame) cancelAnimationFrame(highlightFrame);
-      highlightFrame = 0;
-      drawHighlight(performance.now());
+      if (highlightGhost) {
+        if (highlightFrame) cancelAnimationFrame(highlightFrame);
+        highlightFrame = 0;
+        drawHighlight(performance.now());
+      }
+      if (chase) {
+        if (chaseFrame) cancelAnimationFrame(chaseFrame);
+        chaseFrame = 0;
+        trail = [];
+        chaseFrame = requestAnimationFrame(drawChase);
+      }
     }
     motionPreference.addEventListener("change", refreshHighlightMotion);
     window.addEventListener("resize", refreshHighlightMotion);
@@ -427,8 +446,21 @@
     // Live view of the run in progress, so the queue can watch.
     let liveAt = 0;
     let endUntil = 0;
+    let activeGameId = "";
+    let activeGameMessageAt = -Infinity;
     let noLiveSince = Date.now();
     let currentDay = dayOf(noLiveSince);
+    function acceptGameMessage(m) {
+      if (typeof m.gameId !== "string" || !m.gameId) return false;
+      const now = performance.now();
+      if (activeGameId && activeGameId !== m.gameId && now - activeGameMessageAt <= 700) return false;
+      if (activeGameId !== m.gameId) {
+        activeGameId = m.gameId;
+        endChase();
+      }
+      activeGameMessageAt = now;
+      return true;
+    }
     function idle() {
       const best = board.topToday(1, boardSettings)[0];
       el("live-tag").textContent = "WAITING FOR A CHALLENGER";
@@ -491,6 +523,7 @@
     }, 1000);
 
     createBus((msg) => {
+      if (msg && ["live-start", "live", "chase", "live-end"].includes(msg.type) && !acceptGameMessage(msg)) return;
       if (msg && msg.type === "live-start") {
         liveAt = Date.now();
         noLiveSince = 0;
@@ -506,7 +539,10 @@
       if (msg && msg.type === "live-end") { endChase(); endLive(msg); return; }
       if (msg && msg.type === "settings") {
         boardSettings = { hard: msg.hard === true, daily: msg.daily === true };
-        if (typeof msg.calm === "boolean") remoteCalm = msg.calm;
+        if (msg.calm === true && !remoteCalm) {
+          remoteCalm = true;
+          refreshHighlightMotion();
+        }
         stopHighlight();
         if (!liveAt) noLiveSince = Date.now();
         render();

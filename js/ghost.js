@@ -18,6 +18,15 @@ export const GHOST_HZ = 30;
  * track is flat: [ms, x, y, ms, x, y, ...] with x and y in 0..1000 of the screen size.
  */
 
+/**
+ * Whether a recording used the same Track duration as the current run. Older ghosts are 25 seconds.
+ * @param {Ghost | null} ghost
+ * @param {number} durationMs
+ */
+export function matchesTrackDuration(ghost, durationMs) {
+  return !!ghost && (ghost.trackDurationMs === undefined ? 25000 : ghost.trackDurationMs) === durationMs;
+}
+
 /** @typedef {{ id: string, total: number, day: string, hard?: boolean, daily?: boolean, pro?: boolean } | null} ReplayEntry */
 
 /**

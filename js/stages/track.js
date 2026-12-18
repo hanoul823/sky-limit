@@ -12,8 +12,8 @@ export const FOLLOW_SMOOTH_MS = 90;
 /**
  * Stage 3: keep your crosshair on the glider. It speeds up and changes direction.
  * Score = share of time the crosshair stayed on it (after a short grace period).
- * On a Beat the Pro day the glider flies the pro's own line instead: their recorded crosshair,
- * smoothed and held within FOLLOW_MAX_DEV radii of the day's path, so fans shadow the pro's hand.
+ * On a Beat the Pro day the glider follows the pro's smoothed crosshair near the day's path,
+ * fading back to the day's path when their hand wanders too far away.
  */
 export class TrackStage {
   static title = "TRACK";
@@ -47,6 +47,7 @@ export class TrackStage {
     this.fy = [range(this.rng, 0.6, 0.9), range(this.rng, 1.3, 1.9)];
     this.ph = [0, 1, 2, 3].map(() => range(this.rng, 0, Math.PI * 2));
     this.locked = false;
+    this.onHand = false;
     this.done = false;
     /** The pro's recorded crosshair path the glider replays, or null for the day's own path. */
     this.follow = o.follow && o.follow.track.length >= 6 ? o.follow : null;
@@ -137,17 +138,21 @@ export class TrackStage {
     }
     const { x, y } = this.pos(now);
     this.locked = Math.hypot(this.px - x, this.py - y) <= this.radius() * 1.1;
+    const hand = this.handAt(now - this.start);
+    this.onHand = !!hand && Math.hypot(hand.x - x, hand.y - y) <= this.radius() * 1.1;
     if (now - this.start > this.grace) {
       this.totalMs += dt;
-      if (this.locked) {
-        this.onMs += dt;
+      if (this.locked) this.onMs += dt;
+      if (this.locked && (!this.follow || this.onHand)) {
         this.streakMs += dt;
         this.bestStreakMs = Math.max(this.bestStreakMs, this.streakMs);
       } else {
         this.streakMs = 0;
-        const along = this.alongPath(now, this.px, this.py);
-        if (along < -0.5) this.behindMs += dt;
-        else if (along > 0.5) this.aheadMs += dt;
+        if (!this.locked) {
+          const along = this.alongPath(now, this.px, this.py);
+          if (along < -0.5) this.behindMs += dt;
+          else if (along > 0.5) this.aheadMs += dt;
+        }
       }
     }
   }
@@ -202,23 +207,24 @@ export class TrackStage {
     }
     g.restore();
     drawGlider(g, a.x, a.y, this.radius(), Math.atan2(b.y - a.y, b.x - a.x), this.locked);
-    if (this.follow) drawCenteredText(g, `${this.follow.who}'S HAND`, a.x, a.y - this.radius() - 22, 16, "rgba(255,255,255,0.8)");
+    if (this.follow && this.onHand) drawCenteredText(g, `${this.follow.who}'S HAND`, a.x, a.y - this.radius() - 22, 16, "rgba(255,255,255,0.8)");
   }
 }
 
 /**
- * Pull a point toward the pro's hand, no further than maxDev from the day's path.
+ * Pull a point toward the pro's hand, fading the pull from maxDev to zero at twice that distance.
  * @param {{ x: number, y: number }} base the day's glider position
  * @param {{ x: number, y: number } | null} hand the pro's smoothed crosshair, null outside their recording
  * @param {number} maxDev pixels
  * @param {number} weight 0 = the day's path, 1 = the pro's hand (clamped)
  */
 export function followPoint(base, hand, maxDev, weight) {
-  if (!hand || weight <= 0) return base;
+  if (!hand || weight <= 0 || maxDev <= 0) return base;
   let dx = hand.x - base.x, dy = hand.y - base.y;
   const d = Math.hypot(dx, dy);
+  const fade = d > maxDev ? Math.max(0, (2 * maxDev - d) / maxDev) : 1;
   if (d > maxDev) { dx *= maxDev / d; dy *= maxDev / d; }
-  const k = Math.min(1, weight);
+  const k = Math.min(1, weight) * fade;
   return { x: base.x + dx * k, y: base.y + dy * k };
 }
 
