@@ -10,14 +10,14 @@ export const FOLLOW_MAX_DEV = 1.2;
 export const FOLLOW_SMOOTH_MS = 90;
 
 /**
- * Stage 3: keep your crosshair on the glider. It speeds up and changes direction.
+ * Stage 3: keep your crosshair on the starship. It speeds up and changes direction.
  * Score = share of time the crosshair stayed on it (after a short grace period).
  * On a Beat the Pro day the glider follows the pro's smoothed crosshair near the day's path,
  * fading back to the day's path when their hand wanders too far away.
  */
 export class TrackStage {
   static title = "TRACK";
-  static hint = "Keep your crosshair on the glider.";
+  static hint = "Keep your crosshair on the starship.";
 
   /**
    * @param {{ rng: () => number, now: number, w: number, h: number, durationMs?: number, hard?: boolean,
@@ -200,7 +200,7 @@ export class TrackStage {
     g.save();
     for (let i = 1; i <= 6; i++) {
       const p = this.pos(now - i * 45);
-      g.fillStyle = `rgba(255,255,255,${0.18 - i * 0.025})`;
+      g.fillStyle = `rgba(255,180,168,${0.22 - i * 0.03})`;
       g.beginPath();
       g.arc(p.x, p.y, this.radius() * (0.5 - i * 0.05), 0, Math.PI * 2);
       g.fill();

@@ -175,7 +175,8 @@ export function drawAlly(g, x, y, r) {
 }
 
 /**
- * The glider you follow in the tracking stage.
+ * The starship you follow in the tracking stage: a swept-wing fighter, nose first along its path,
+ * with a canopy, wingtip lights and an engine flame. On target the ring, glow and flame turn mint.
  * @param {CanvasRenderingContext2D} g
  * @param {number} x
  * @param {number} y
@@ -184,6 +185,7 @@ export function drawAlly(g, x, y, r) {
  * @param {boolean} locked
  */
 export function drawGlider(g, x, y, r, angle, locked) {
+  const lit = locked ? COLORS.mint : COLORS.coral;
   g.save();
   g.translate(x, y);
   g.strokeStyle = locked ? COLORS.mint : "rgba(255,255,255,0.5)";
@@ -192,16 +194,66 @@ export function drawGlider(g, x, y, r, angle, locked) {
   g.arc(0, 0, r * 1.1, 0, Math.PI * 2);
   g.stroke();
   g.rotate(angle);
-  g.fillStyle = locked ? COLORS.mint : COLORS.white;
-  g.shadowColor = locked ? COLORS.mint : COLORS.white;
-  g.shadowBlur = locked ? 22 : 8;
+  // engine flame out of the tail
+  const flame = g.createLinearGradient(-r * 0.5, 0, -r * 1.05, 0);
+  flame.addColorStop(0, "#FFFFFF");
+  flame.addColorStop(0.35, lit);
+  flame.addColorStop(1, "rgba(255,107,91,0)");
+  g.fillStyle = flame;
   g.beginPath();
-  g.moveTo(r * 0.9, 0);
-  g.lineTo(-r * 0.6, -r * 0.6);
-  g.lineTo(-r * 0.3, 0);
-  g.lineTo(-r * 0.6, r * 0.6);
+  g.moveTo(-r * 0.48, -r * 0.15);
+  g.quadraticCurveTo(-r * 0.8, -r * 0.1, -r * 1.05, 0);
+  g.quadraticCurveTo(-r * 0.8, r * 0.1, -r * 0.48, r * 0.15);
   g.closePath();
   g.fill();
+  g.shadowColor = locked ? COLORS.mint : "rgba(255,255,255,0.8)";
+  g.shadowBlur = locked ? 22 : 10;
+  // swept wings
+  g.fillStyle = locked ? "#BFF5E4" : "#C9D8F2";
+  g.beginPath();
+  g.moveTo(r * 0.25, -r * 0.12);
+  g.lineTo(-r * 0.42, -r * 0.82);
+  g.lineTo(-r * 0.62, -r * 0.78);
+  g.lineTo(-r * 0.42, -r * 0.12);
+  g.closePath();
+  g.moveTo(r * 0.25, r * 0.12);
+  g.lineTo(-r * 0.42, r * 0.82);
+  g.lineTo(-r * 0.62, r * 0.78);
+  g.lineTo(-r * 0.42, r * 0.12);
+  g.closePath();
+  g.fill();
+  // hull, nose first
+  const hull = g.createLinearGradient(0, -r * 0.25, 0, r * 0.25);
+  hull.addColorStop(0, COLORS.white);
+  hull.addColorStop(1, locked ? "#9BE8D0" : "#A9BEE6");
+  g.fillStyle = hull;
+  g.beginPath();
+  g.moveTo(r * 0.98, 0);
+  g.quadraticCurveTo(r * 0.55, -r * 0.24, -r * 0.1, -r * 0.24);
+  g.lineTo(-r * 0.55, -r * 0.18);
+  g.lineTo(-r * 0.55, r * 0.18);
+  g.lineTo(-r * 0.1, r * 0.24);
+  g.quadraticCurveTo(r * 0.55, r * 0.24, r * 0.98, 0);
+  g.fill();
+  g.shadowBlur = 0;
+  // racing stripe and canopy
+  g.fillStyle = lit;
+  g.fillRect(-r * 0.5, -r * 0.05, r * 0.5, r * 0.1);
+  g.fillStyle = COLORS.inkDeep;
+  g.beginPath();
+  g.ellipse(r * 0.34, 0, r * 0.24, r * 0.11, 0, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = COLORS.sky;
+  g.beginPath();
+  g.ellipse(r * 0.38, -r * 0.03, r * 0.13, r * 0.05, 0, 0, Math.PI * 2);
+  g.fill();
+  // wingtip lights
+  g.fillStyle = lit;
+  for (const sy of [-1, 1]) {
+    g.beginPath();
+    g.arc(-r * 0.55, sy * r * 0.8, r * 0.07, 0, Math.PI * 2);
+    g.fill();
+  }
   g.restore();
 }
 

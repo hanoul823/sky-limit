@@ -19,8 +19,8 @@ export const TIPS = {
   low: (/** @type {number} */ n) => `${n} of your misses landed ${DIRS.low} the monster. Lift your aim a touch.`,
   high: (/** @type {number} */ n) => `${n} of your misses landed ${DIRS.high} the monster. Drop your aim a touch.`,
   escape: (/** @type {number} */ n) => `${n} monsters got away. Click on first sight and correct as you go.`,
-  trail: (/** @type {number} */ n) => `You trailed the glider ${n}% of the time. Aim where it is going, not where it is.`,
-  over: (/** @type {number} */ n) => `You ran past the glider ${n}% of the time. Ease off through the turns.`,
+  trail: (/** @type {number} */ n) => `You trailed the ship ${n}% of the time. Aim where it is going, not where it is.`,
+  over: (/** @type {number} */ n) => `You ran past the ship ${n}% of the time. Ease off through the turns.`,
   clean: (/** @type {number} */ _n) => `Clean run on every stage. Now beat today's #1 on the same course.`,
 };
 

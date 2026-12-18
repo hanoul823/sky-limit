@@ -1,12 +1,12 @@
 # SKY LIMIT — Reflex Lab
 
-An aim and reflex test for esports event booths that takes about 80 seconds. You play three short stages with one mouse: last-hitting drones the moment their health bar turns gold, flicking to targets that peek out from cover, and tracking a glider. At the end you get a ranked result card that compares you with everyone who played that day. For event days there are two extra modes: a guest pro plays first and fans spend the day chasing that run, down to following the pro's own mouse path, and the crowd can split into two teams.
+An aim and reflex test for esports event booths that takes about 80 seconds. You play three short stages with one mouse: last-hitting drones the moment their health bar turns gold, flicking to targets that peek out from cover, and tracking a starship. At the end you get a ranked result card that compares you with everyone who played that day. For event days there are two extra modes: a guest pro plays first and fans spend the day chasing that run, down to following the pro's own mouse path, and the crowd can split into two teams.
 
 **Play it in the browser:** https://hanoul823.github.io/sky-limit/ (a mouse works best; touch also works). The live leaderboard is at https://hanoul823.github.io/sky-limit/board.html. Open it in a second window to see it update as you play.
 
 ![Title screen with today's top 5](docs/screenshots/title.png)
 
-| Last Hit: click when the bar turns gold | Flick: targets peek out from cover | Track on a Beat the Pro day: the glider flies the pro's line |
+| Last Hit: click when the bar turns gold | Flick: targets peek out from cover | Track on a Beat the Pro day: the starship flies the pro's line |
 |---|---|---|
 | ![Last Hit stage](docs/screenshots/lasthit.png) | ![Flick stage](docs/screenshots/flick.png) | ![Track stage](docs/screenshots/track.png) |
 
@@ -34,13 +34,13 @@ Built for Category 3 (Event Mini Game) of the Cloud9 x JetBrains "Sky's The Limi
 
 1. **Last Hit** (20 s). Waves of four drones lose health on their own. When a drone's bar turns gold it is low enough for your hit: click it before the window closes or the lane takes it. Clicking a drone before its bar turns gold costs 30 points. The score counts how many drones you took and how fast you clicked after the gold appeared, and the windows get shorter with each wave. It still measures reaction time, with a cue that MOBA players already know.
 2. **Flick** (30 s). Targets peek out from behind three cover panels and slide back after a moment. Hit the spiky one-eyed space monsters and leave the blue allies alone: a person with both hands up, the "don't shoot" figure of a shooting range. Targets shrink and expire faster as the stage goes on.
-3. **Track** (25 s). Keep the crosshair on a glider that speeds up and changes direction. On a Beat the Pro day the glider flies the pro's line instead (see below).
+3. **Track** (25 s). Keep the crosshair on a starship that speeds up and changes direction. On a Beat the Pro day the starship flies the pro's line instead (see below).
 
 Each stage scores 0–1000. The total maps to a Sky Rank: Cumulus, Nimbus, Jetstream, Stratosphere, Orbit.
 
 ## Today's course and the leader's ghost
 
-Everyone who plays on the same day gets the same course: the same drones with the same health bars, the same flick targets from the same covers, and the same glider path. Each stage has its own seed, so an early click in stage 1 can't change what you see in stage 2. That makes the daily leaderboard a fair comparison.
+Everyone who plays on the same day gets the same course: the same drones with the same health bars, the same flick targets from the same covers, and the same starship path. Each stage has its own seed, so an early click in stage 1 can't change what you see in stage 2. That makes the daily leaderboard a fair comparison.
 
 The run holding today's #1 spot is kept as a ghost. While you play, a chip at the top of the screen races you against it: their last hits against yours and their flick hits against yours at the same moment of the stage, and in the track stage their crosshair rides along as a dashed ring with their initials. On a Beat the Pro day the track stage changes, as described under *Event modes*. `?course=random` gives every run its own course.
 
@@ -49,7 +49,7 @@ The run holding today's #1 spot is kept as a ghost. While you play, a chip at th
 Both are switched on from the operator menu (Ctrl+Shift+O) and stay on until staff switch them off.
 
 - **Beat the Pro.** Staff press *Pro run* before a guest pro, a caster or a staff member plays. That one run is saved with a PRO badge, and every fan after it races the pro's ghost instead of the day's leader. The result screen says how far you were from the pro or that you beat them, beating the pro sets off the confetti, and the second screen counts how many fans have beaten the pro today.
-  - **The pro's line.** In the track stage the glider replays the pro's own crosshair from their run, labeled with their initials, so fans shadow the pro's hand instead of a computer path. The pro's path is smoothed and kept within 1.2 glider widths of the day's path, so the stage is no harder than usual and today's leaderboard stays fair. With the simulated player the two paths score within 3% of each other (a unit test checks this).
+  - **The pro's line.** In the track stage the starship replays the pro's own crosshair from their run, labeled with their initials, so fans shadow the pro's hand instead of a computer path. The pro's path is smoothed and kept within 1.2 ship widths of the day's path, so the stage is no harder than usual and today's leaderboard stays fair. With the simulated player the two paths score within 3% of each other (a unit test checks this).
   - **Your moment.** Most fans lose to the pro overall, so the result screen also finds the one moment you were better: a stage you won ("You beat PRO ACE at Flick: 1000 to 973."), a point where you were ahead on the same course ("12 s into Last Hit you were 2 CS ahead of PRO ACE.") or a long stretch on the pro's hand. The moment replaces the coaching tip on the phone card, so the thing fans share is the time they beat the pro.
 - **Team battle.** Two buttons under the initials let each player pick a side (staff type the team names in the operator menu, up to 12 letters). The second screen shows a tug-of-war bar between the two team averages, which moves visibly even when they are only a few dozen points apart, and names the leading team once both sides have at least three players. Players who skip the pick still go on the leaderboard.
 
@@ -65,7 +65,7 @@ After you save, a QR code links to `card.html`, which redraws the card on your p
 
 ## Booth features
 
-- **Live view on the second screen.** While someone plays, the leaderboard screen shows their stage, progress, running score, where that pace would place them today and whose ghost they are racing, so the queue has something to watch. During the track stage the panel mirrors the chase itself at 20 updates a second: the glider, the player's crosshair and their share on target. On a Beat the Pro day it reads "LIVE · ON PRO ACE'S HAND · 72%". The live chase needs `BroadcastChannel`, which every supported browser has.
+- **Live view on the second screen.** While someone plays, the leaderboard screen shows their stage, progress, running score, where that pace would place them today and whose ghost they are racing, so the queue has something to watch. During the track stage the panel mirrors the chase itself at 20 updates a second: the starship, the player's crosshair and their share on target. On a Beat the Pro day it reads "LIVE · ON PRO ACE'S HAND · 72%". The live chase needs `BroadcastChannel`, which every supported browser has.
 - **Highlight replay.** When nobody has played for 20 seconds, the leaderboard screen replays the Track stage of today's #1 run, or the pro's run once a pro has played. It stops the moment someone starts.
 - **One-click start.** Double-click `booth/launch-booth.bat`. It serves the game from the booth PC itself with the PowerShell that ships with Windows, needs no admin rights, and opens the game full screen in Edge or Chrome. On the first click the leaderboard opens on the second screen, placed there with the browser's window management permission when it is granted. With one screen it stays closed, and staff can open it from the operator menu as a normal window. The server only answers requests from that PC and only serves files inside the game folder.
 - **Booth health.** The operator menu shows frame rate, the slowest recent frame, slow-frame count, uptime, runs since launch and memory. `?health=1` keeps that line on screen.
