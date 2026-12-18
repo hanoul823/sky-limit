@@ -34,6 +34,7 @@ const COUNT_UP_MS = 1400;      // score count-up on the result screen
 const QR_CELL_PX = 8;          // whole pixels per QR module, so every module is the same size
 const LIVE_EVERY_MS = 250;     // how often the leaderboard window hears about the run in progress
 const CHASE_EVERY_MS = 50;     // the track stage is mirrored on the leaderboard window at 20 Hz
+const RECOIL_MS = 180;         // the scope snaps tight on a shot and opens back up over this long
 const CONFETTI = [COLORS.coral, COLORS.sky, COLORS.mint, "#FFD36B", COLORS.white];
 
 const params = new URLSearchParams(location.search);
@@ -107,6 +108,8 @@ window.addEventListener("pagehide", () => {
 });
 /** @type {Bot | null} */
 let bot = null;
+/** When the last shot was fired, for the scope's recoil. */
+let shotAt = -Infinity;
 /** @type {Summary | null} */
 let lastSummary = null;
 /** Profile numbers worked out when the result screen opens. */
@@ -548,6 +551,7 @@ canvas.addEventListener("pointerdown", (ev) => {
  * @param {number} y
  */
 function feedback(outcome, x, y) {
+  shotAt = performance.now();
   const st = session?.stage;
   if (outcome === "hit") {
     if (st instanceof FlickStage) {
@@ -1009,8 +1013,9 @@ function frame() {
     updateHud();
     postLive(now);
     postChase(now);
-    if (bot) drawCrosshair(g, bot.x, bot.y);
-    else drawCrosshair(g, pointer.x, pointer.y);
+    const fire = settings.calm ? 0 : Math.max(0, 1 - (now - shotAt) / RECOIL_MS);
+    if (bot) drawCrosshair(g, bot.x, bot.y, fire);
+    else drawCrosshair(g, pointer.x, pointer.y, fire);
     if (session.phase === "finished") finishRun();
   } else if (mode === "result" || mode === "saved") {
     fx.render(g);

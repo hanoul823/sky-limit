@@ -232,24 +232,52 @@ export function drawDrone(g, x, y, r, hp, notch, open, left, early, lost) {
     g.arc(0, -r * 0.2, r * 1.9, 0, Math.PI * 2);
     g.fill();
   }
-  // wings
-  g.fillStyle = lost ? "rgba(255,255,255,0.25)" : "#8A78C8";
+  // A quadcopter seen from above: four arms out to four propellers around a body with a camera eye.
+  const arm = lost ? "rgba(255,255,255,0.3)" : "#6B5BB0";
+  const rotors = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sy]) => ({ x: sx * r * 0.74, y: sy * r * 0.6 }));
+  g.strokeStyle = arm;
+  g.lineWidth = r * 0.16;
+  g.lineCap = "round";
   g.beginPath();
-  g.moveTo(-r * 1.25, -r * 0.1); g.lineTo(-r * 0.4, -r * 0.45); g.lineTo(-r * 0.4, r * 0.3); g.closePath();
-  g.moveTo(r * 1.25, -r * 0.1); g.lineTo(r * 0.4, -r * 0.45); g.lineTo(r * 0.4, r * 0.3); g.closePath();
-  g.fill();
+  for (const p of rotors) { g.moveTo(0, 0); g.lineTo(p.x, p.y); }
+  g.stroke();
+  rotors.forEach((p, i) => {
+    // spinning blades read as a pale disc with two faint blade strokes
+    g.fillStyle = lost ? "rgba(255,255,255,0.12)" : "rgba(196,186,255,0.28)";
+    g.strokeStyle = lost ? "rgba(255,255,255,0.25)" : "rgba(255,255,255,0.6)";
+    g.lineWidth = Math.max(1.5, r * 0.05);
+    g.beginPath();
+    g.arc(p.x, p.y, r * 0.42, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+    const a = (i * Math.PI) / 3 + 0.4;
+    g.strokeStyle = lost ? "rgba(255,255,255,0.3)" : "rgba(255,255,255,0.75)";
+    g.lineWidth = Math.max(2, r * 0.07);
+    g.beginPath();
+    g.moveTo(p.x - Math.cos(a) * r * 0.36, p.y - Math.sin(a) * r * 0.36);
+    g.lineTo(p.x + Math.cos(a) * r * 0.36, p.y + Math.sin(a) * r * 0.36);
+    g.stroke();
+    g.fillStyle = arm;
+    g.beginPath();
+    g.arc(p.x, p.y, r * 0.1, 0, Math.PI * 2);
+    g.fill();
+  });
   // body
   g.fillStyle = lost ? "rgba(255,255,255,0.3)" : "#43367A";
   g.strokeStyle = open ? GOLD : "rgba(255,255,255,0.8)";
   g.lineWidth = open ? 4 : 2.5;
   g.beginPath();
-  g.arc(0, 0, r * 0.7, 0, Math.PI * 2);
+  g.roundRect(-r * 0.46, -r * 0.4, r * 0.92, r * 0.8, r * 0.26);
   g.fill();
   g.stroke();
-  // eye
+  // camera eye
+  g.fillStyle = lost ? "rgba(255,255,255,0.4)" : "#1B1438";
+  g.beginPath();
+  g.arc(0, r * 0.02, r * 0.26, 0, Math.PI * 2);
+  g.fill();
   g.fillStyle = open ? GOLD : COLORS.coralSoft;
   g.beginPath();
-  g.arc(0, r * 0.05, r * 0.22, 0, Math.PI * 2);
+  g.arc(0, r * 0.02, r * 0.17, 0, Math.PI * 2);
   g.fill();
   if (open) {
     // closing ring: how long the window stays open
@@ -258,12 +286,12 @@ export function drawDrone(g, x, y, r, hp, notch, open, left, early, lost) {
     g.shadowColor = GOLD;
     g.shadowBlur = 14;
     g.beginPath();
-    g.arc(0, 0, r * (1.05 + 0.5 * left), 0, Math.PI * 2);
+    g.arc(0, 0, r * (1.45 + 0.45 * left), 0, Math.PI * 2);
     g.stroke();
     g.shadowBlur = 0;
   }
   // health bar
-  const bw = r * 2.2, bh = Math.max(9, r * 0.28), by = -r * 1.4;
+  const bw = r * 2.2, bh = Math.max(9, r * 0.28), by = -r * 1.55;
   g.fillStyle = "rgba(11,20,40,0.85)";
   g.fillRect(-bw / 2 - 2, by - 2, bw + 4, bh + 4);
   g.fillStyle = open ? GOLD : early ? COLORS.coral : COLORS.white;
@@ -403,26 +431,55 @@ export function drawRadar(g, cx, cy, r, scores, avg, grow = 1) {
 }
 
 /**
- * Crosshair cursor.
+ * The player's aim: a scope reticle (ring, crosshairs with a gap, a coral center dot).
+ * On a shot it snaps tight and kicks back out with a muzzle flash ring.
  * @param {CanvasRenderingContext2D} g
  * @param {number} x
  * @param {number} y
+ * @param {number} [fire] 1 right after a shot, falling to 0 over the recoil; 0 or omitted when idle
  */
-export function drawCrosshair(g, x, y) {
+export function drawCrosshair(g, x, y, fire = 0) {
+  const R = 20;
+  // Recoil: the ring closes in to 65% at the shot and eases back out.
+  const ring = R * (1 - 0.35 * fire * fire);
   g.save();
-  g.strokeStyle = COLORS.white;
-  g.lineWidth = 2;
-  g.shadowColor = "rgba(0,0,0,0.6)";
+  g.translate(x, y);
+  if (fire > 0) {
+    // muzzle flash: a ring that grows and fades
+    g.strokeStyle = `rgba(255,211,107,${0.85 * fire})`;
+    g.lineWidth = 3;
+    g.beginPath();
+    g.arc(0, 0, R * (2.1 - 1.1 * fire), 0, Math.PI * 2);
+    g.stroke();
+  }
+  g.shadowColor = "rgba(0,0,0,0.65)";
   g.shadowBlur = 4;
-  const s = 10, gap = 4;
+  g.strokeStyle = fire > 0.5 ? GOLD : COLORS.white;
+  g.lineWidth = 2;
   g.beginPath();
-  g.moveTo(x - s - gap, y); g.lineTo(x - gap, y);
-  g.moveTo(x + gap, y); g.lineTo(x + s + gap, y);
-  g.moveTo(x, y - s - gap); g.lineTo(x, y - gap);
-  g.moveTo(x, y + gap); g.lineTo(x, y + s + gap);
+  g.arc(0, 0, ring, 0, Math.PI * 2);
   g.stroke();
+  // crosshairs: thick posts outside the ring, thin lines inside, a gap at the middle
+  const gap = 5;
+  g.beginPath();
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    g.moveTo(dx * gap, dy * gap);
+    g.lineTo(dx * (ring + 9), dy * (ring + 9));
+  }
+  g.lineWidth = 1.5;
+  g.stroke();
+  g.beginPath();
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    g.moveTo(dx * (ring - 4), dy * (ring - 4));
+    g.lineTo(dx * (ring + 9), dy * (ring + 9));
+  }
+  g.lineWidth = 3.5;
+  g.stroke();
+  g.shadowBlur = 0;
   g.fillStyle = COLORS.coral;
-  g.fillRect(x - 1.5, y - 1.5, 3, 3);
+  g.beginPath();
+  g.arc(0, 0, 2.2, 0, Math.PI * 2);
+  g.fill();
   g.restore();
 }
 

@@ -102,9 +102,9 @@ export class FlickStage {
     const p = this.progress(now);
     const scale = Math.min(this.w, this.h) / 900;
     const size = Math.max(0.7, scale) * (this.hard ? 0.85 : 1);
-    const r = (34 - 12 * p) * size;
-    const life = (1300 - 650 * p) * (this.hard ? 0.85 : 1) + PEEK_MS;
-    const kind = this.rng() < 0.2 ? "ally" : "enemy";
+    const r = (30 - 12 * p) * size;
+    const life = (1100 - 560 * p) * (this.hard ? 0.85 : 1) + PEEK_MS;
+    const kind = this.rng() < 0.25 ? "ally" : "enemy";
     const cover = Math.floor(this.rng() * 3);
     const side = this.rng() < 0.5 ? -1 : 1;
     const fy = this.rng();

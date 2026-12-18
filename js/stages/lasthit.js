@@ -189,7 +189,7 @@ export class LastHitStage {
    */
   pointerDown(x, y, now) {
     if (this.done) return "none";
-    const r = this.radius() * 1.25;
+    const r = this.radius() * 1.4; // the propellers reach about 1.37 radii out
     let best = null, bestD = Infinity;
     for (const d of this.alive(now)) {
       const p = this.pos(d);
