@@ -91,7 +91,8 @@ export function placeAmong(total, others) {
  * The take-home card link. Data goes after "#", so it never reaches any server log.
  * @param {string} base public URL of card.html
  * @param {{ initials: string, total: number, scores: number[], place: number, of: number, statPct: number[], day: string,
- *   tip?: { code: string, n: number } | null, moment?: import("./moment.js").Moment | null, pro?: string }} d
+ *   tip?: { code: string, n: number } | null, moment?: import("./moment.js").Moment | null, pro?: string,
+ *   team?: { i: number, name: string } | null }} d
  */
 export function cardUrl(base, d) {
   const p = new URLSearchParams({
@@ -108,6 +109,7 @@ export function cardUrl(base, d) {
     p.set("m", encodeMoment(d.moment));
     p.set("p", d.pro);
   }
+  if (d.team) p.set("k", `${d.team.i}${d.team.name}`);
   return `${base}#${p.toString()}`;
 }
 
@@ -135,7 +137,18 @@ export function parseCard(hash) {
     initials: initials || "---", total, scores, statPct, place, of, tip: parseTip(p.get("c")),
     moment: parseMoment(p.get("m")), pro: (p.get("p") || "").toUpperCase().replace(/[^A-Z0-9?-]/g, "").slice(0, 3),
     day: `${dayRaw.slice(0, 4)}-${dayRaw.slice(4, 6)}-${dayRaw.slice(6, 8)}`,
+    team: parseTeam(p.get("k")),
   };
+}
+
+/**
+ * The side a fan picked, from the card link: "0SKY" is team 0 named SKY. Anything else is no team.
+ * @param {string | null} raw
+ * @returns {{ i: number, name: string } | null}
+ */
+function parseTeam(raw) {
+  const m = /^([01])([A-Z0-9 ]{1,12})$/.exec(raw || "");
+  return m ? { i: Number(m[1]), name: m[2].trim() || "TEAM" } : null;
 }
 
 /**

@@ -1,7 +1,7 @@
 // @ts-check
 import { mulberry32 } from "../js/rng.js";
 import {
-  median, lastHitScore, flickScore, trackScore, rankFor, percentBeaten,
+  median, lastHitScore, flickScore, trackScore, rankFor, percentBeaten, nextRankText, RANKS,
   STAGE_MAX, LAST_HIT_BEST_MS, LAST_HIT_WORST_MS, LAST_HIT_DAMAGE,
 } from "../js/scoring.js";
 import { normalizeInitials, isBlocked, publicInitials } from "../js/initials.js";
@@ -384,13 +384,23 @@ tests.push(
     eq(p.rank, 3);
   }],
 
+  ["result: points to the next rank, the top rank's line at the top", () => {
+    eq(nextRankText(2382), "118 more to ORBIT");
+    eq(nextRankText(0), "900 more to NIMBUS");
+    eq(nextRankText(2999), RANKS[0].blurb);
+  }],
+
   ["profile: card link round trip and rejects junk", () => {
     const d = { initials: "ZEN", total: 2657, scores: [812, 904, 941], place: 3, of: 41, statPct: [70, 85, 99], day: "2027-01-05" };
     const url = cardUrl("https://x.test/card.html", d);
     ok(!url.split("#")[0].includes("ZEN"), "data must stay after # (not sent to the server)");
     const back = parseCard(url.split("#")[1]);
     ok(back !== null, "parse");
-    eq(JSON.stringify(back), JSON.stringify({ initials: "ZEN", total: 2657, scores: [812, 904, 941], statPct: [70, 85, 99], place: 3, of: 41, tip: null, moment: null, pro: "", day: "2027-01-05" }));
+    eq(JSON.stringify(back), JSON.stringify({ initials: "ZEN", total: 2657, scores: [812, 904, 941], statPct: [70, 85, 99], place: 3, of: 41, tip: null, moment: null, pro: "", day: "2027-01-05", team: null }));
+    const withTeam = parseCard(cardUrl("https://x.test/card.html", { ...d, team: { i: 1, name: "STORM" } }).split("#")[1]);
+    eq(JSON.stringify(withTeam?.team), JSON.stringify({ i: 1, name: "STORM" }), "the picked side rides in the link");
+    eq(parseCard(url.split("#")[1] + "&k=2X")?.team, null, "only team 0 or 1");
+    eq(parseCard(url.split("#")[1] + "&k=0%3Cb%3E")?.team, null, "no markup in a team name");
     eq(parseCard("#i=AAA&t=99999&s=1-2-3&q=1-2-3&r=1&n=1&d=20270105"), null);
     eq(parseCard("#i=AAA&t=10&s=1-2-3&q=1-2-3&r=5&n=4&d=20270105"), null, "place cannot exceed player count");
     eq(parseCard("#i=AAA&t=10&s=1-2-3&q=0-2-3&r=1&n=1&d=20270105"), null);

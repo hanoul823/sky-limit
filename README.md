@@ -59,9 +59,9 @@ After each run the result screen gives one tip, read from what you did. The tip 
 
 ## Skill card
 
-The result screen draws a three-axis radar of your stage scores over today's average and names your player type: Lightning (last hit), Sharpshooter (flick), Skyhawk (tracking) or All-Rounder. Each stat shows where it places today ("Top 14% today" in the top half, "Beat 36% today" below it), and the total shows your place among today's players ("#3 of 41 players today").
+The result screen draws a three-axis radar of your stage scores over today's average and names your player type: Lightning (last hit), Sharpshooter (flick), Skyhawk (tracking) or All-Rounder. Each stat shows where it places today ("Top 14% today" in the top half, "Beat 36% today" below it), and the total shows your place among today's players ("#3 of 41 players today"). Under the score it says how far the next rank is ("118 more to ORBIT"). After you save, the board shows you even when you are outside the top 5, on its own row with your place.
 
-After you save, a QR code links to `card.html`, which redraws the card on your phone so you can save or share it. The scores travel in the part of the link after `#`, which browsers never send to a server, so the booth stores nothing about visitors online. The QR encoder is written in this repo and checked against the published Reed-Solomon example and the standard's format and version tables.
+After you save, a QR code links to `card.html`, which redraws the card on your phone so you can save or share it. It is drawn on the game's own sky, carries a badge for the team you picked, and ends with the address to play, so a shared card leads back to the game. The scores travel in the part of the link after `#`, which browsers never send to a server, so the booth stores nothing about visitors online. The QR encoder is written in this repo and checked against the published Reed-Solomon example and the standard's format and version tables.
 
 ## Booth features
 

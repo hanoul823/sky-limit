@@ -83,6 +83,18 @@ export function rankFor(total) {
 }
 
 /**
+ * What to aim for next, under the score on the result screen: points to the next rank, or the
+ * top rank's line once there is nothing above it.
+ * @param {number} total
+ */
+export function nextRankText(total) {
+  const i = RANKS.indexOf(rankFor(total));
+  if (i <= 0) return RANKS[0].blurb;
+  const next = RANKS[i - 1];
+  return `${next.min - total} more to ${next.name}`;
+}
+
+/**
  * Share of earlier scores that this score beats (0..100). Ties do not count as beaten.
  * @param {number} total
  * @param {number[]} others

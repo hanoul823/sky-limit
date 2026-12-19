@@ -1,4 +1,5 @@
 // @ts-check
+import { nextRankText } from "./scoring.js";
 import { Session, STAGES, INTRO_MS } from "./session.js";
 import { Leaderboard, defaultStorage, dayOf } from "./leaderboard.js";
 import { createBus } from "./bus.js";
@@ -177,8 +178,10 @@ function boardRunSettings() {
  * @param {HTMLElement} ol
  * @param {import("./leaderboard.js").Entry[]} list
  * @param {string} [meId]
+ * @param {{ entry: import("./leaderboard.js").Entry, place: number } | null} [me] your own run, added under the
+ *   list with its place when it did not make the list, so you always see yourself
  */
-function fillBoard(ol, list, meId) {
+function fillBoard(ol, list, meId, me = null) {
   ol.className = "board";
   ol.innerHTML = "";
   if (list.length === 0) {
@@ -197,6 +200,15 @@ function fillBoard(ol, list, meId) {
     const pts = document.createElement("span");
     pts.className = "pts";
     pts.textContent = String(e.total);
+    li.append(ini, pts);
+    ol.appendChild(li);
+  }
+  if (me && !list.some((e) => e.id === me.entry.id)) {
+    const li = document.createElement("li");
+    li.className = "me below";
+    li.style.setProperty("counter-set", `n ${me.place}`);
+    const ini = Object.assign(document.createElement("span"), { className: "ini", textContent: me.entry.initials });
+    const pts = Object.assign(document.createElement("span"), { className: "pts", textContent: String(me.entry.total) });
     li.append(ini, pts);
     ol.appendChild(li);
   }
@@ -336,6 +348,7 @@ function showResult(sum, isDemo) {
   demoResult = isDemo;
   el("res-rank").textContent = sum.rank;
   el("res-total").textContent = "0";
+  el("res-next").textContent = nextRankText(sum.total);
   el("res-type").textContent = type.name;
   el("res-type-line").textContent = type.line;
   el("res-react").textContent = sum.cs ? `${sum.cs} CS` : "0 CS";
@@ -458,8 +471,11 @@ function saveScore(raw) {
   const record = place === 1 && before > 0;
   bus.post({ type: "score", id: entry.id, record });
   el("saved-place").textContent = `${placeText(place, of, "today")} · ${entry.initials}`;
-  el("saved-summary").textContent = `${s.rank} · ${s.total} · ${playerType(s.scores).name}`;
-  fillBoard(el("saved-top"), board.topToday(5, runSettings), entry.id);
+  // rank in coral and type in mint, as on the result screen
+  const part = (/** @type {string} */ t, /** @type {string} */ cls) => Object.assign(document.createElement("span"), { textContent: t, className: cls });
+  el("saved-summary").replaceChildren(part(s.rank, "s-rank"), part(" · ", "s-dot"), part(String(s.total), "s-total"), part(" · ", "s-dot"),
+    part(playerType(s.scores).name, "s-type"));
+  fillBoard(el("saved-top"), board.topToday(5, runSettings), entry.id, { entry, place });
   const banner = el("record-banner");
   let bannerText = place === 1 ? (record ? "NEW DAILY RECORD!" : "FIRST ON TODAY'S BOARD") : "";
   if (wasPro) bannerText = "PRO RUN SAVED · FANS RACE IT NOW";
@@ -506,6 +522,7 @@ function drawCardQR(entry, place, of) {
       initials: entry.initials, total: entry.total, scores: /** @type {number[]} */ (entry.scores),
       place, of, statPct: lastProfile.statPct, day: dayOf(entry.ts), tip: lastProfile.tip,
       moment: lastProfile.moment, pro: lastProfile.pro,
+      team: entry.team === 0 || entry.team === 1 ? { i: entry.team, name: eventCfg.teams[entry.team] } : null,
     });
     const qr = encodeQR(url, "M");
     const px = (qr.size + 8) * QR_CELL_PX; // 4-module quiet zone on each side

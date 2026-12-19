@@ -36,6 +36,7 @@
     import { proName } from "./js/event.js";
     import { rankFor } from "./js/scoring.js";
     import { drawRadar, drawStageIcon, COLORS, FONT, DISPLAY } from "./js/draw.js";
+    import { Sky } from "./js/sky.js";
 
     const data = parseCard(location.hash);
     const canvas = document.getElementById("card");
@@ -51,16 +52,23 @@
 
     function draw(d) {
       const W = canvas.width, H = canvas.height;
-      const bg = g.createLinearGradient(0, 0, 0, H);
-      bg.addColorStop(0, COLORS.inkDeep);
-      bg.addColorStop(0.55, COLORS.ink);
-      bg.addColorStop(1, "#3B2E55");
-      g.fillStyle = bg;
-      g.fillRect(0, 0, W, H);
-      g.fillStyle = "rgba(255,255,255,0.05)";
-      // soft circles only in the margins, never behind a line of text
-      for (const [x, y, r] of [[20, 720, 130], [130, 800, 70], [1060, 960, 120], [930, 1040, 60]]) {
-        g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+      // The game's own sky, frozen at one moment: stars, faint clouds, the hills and their glow.
+      // The hills sit behind the score and stats and darken them a little, which helps them read.
+      new Sky(7).render(g, W, H, 0);
+      // the side the fan picked, as a badge in the team's color in the top corner
+      if (d.team) {
+        const color = d.team.i === 0 ? COLORS.coral : COLORS.sky;
+        const label = `TEAM ${d.team.name}`;
+        g.font = `700 28px ${DISPLAY}`;
+        const bw = g.measureText(label).width + 44, bx = W - 40 - bw, by = 36, bh = 52;
+        g.fillStyle = d.team.i === 0 ? "rgba(255,107,91,0.18)" : "rgba(142,197,255,0.18)";
+        g.strokeStyle = color;
+        g.lineWidth = 3;
+        g.beginPath();
+        g.roundRect(bx, by, bw, bh, 26);
+        g.fill();
+        g.stroke();
+        text(label, bx + bw / 2, by + bh / 2 + 1, 28, color, 700);
       }
       text("SKY", W / 2 - 4, 110, 84, COLORS.white, 900, "right");
       text("LIMIT", W / 2 + 22, 110, 84, COLORS.coral, 900, "left");
@@ -120,7 +128,9 @@
         text(lines[0], W / 2, 1240, size, COLORS.coralSoft, 600);
         text(lines[1], W / 2, 1240 + size * 1.25, size, COLORS.coralSoft, 600);
       }
-      text(d.day, W / 2, 1322, 24, "rgba(255,255,255,0.45)", 600);
+      // where to play, for whoever sees the card shared: this page's own address minus the file name
+      const home = `${location.host}${location.pathname.replace(/\/card\.html$/, "")}`;
+      text(home ? `${d.day}  ·  ${home}` : d.day, W / 2, 1322, 24, "rgba(255,255,255,0.5)", 600);
     }
 
     if (!data) {
