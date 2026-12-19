@@ -1270,7 +1270,7 @@ async function openBoard(auto = false) {
 // On a touch screen (someone who opened the game from a phone card) say tap, and that a mouse plays best.
 if (window.matchMedia("(pointer: coarse)").matches) {
   el("start-btn").textContent = "Tap to start";
-  el("pill-input").textContent = "Best with a mouse";
+  el("pill-input").textContent = "Touch works · mouse is best"; // a phone visitor shouldn't read "not for you"
 }
 
 // The stage pictures on the title pills and the result tiles: a drone, a monster, a starship.
@@ -1352,7 +1352,8 @@ function frame() {
     const aim = bot ?? pointer;
     const st = session.stage;
     if (session.phase === "play" && st instanceof TrackStage) drawLockReticle(g, aim.x, aim.y, st.radius() * (!bot && fingerInput() ? 1.6 : 1), st.locked, Math.max(0, 1 - (now - slipAt) / SLIP_MS));
-    else drawCrosshair(g, aim.x, aim.y, fire);
+    // a finger's last tap leaves no crosshair over the stage intro: the finger is off the glass
+    else if (!(session.phase === "intro" && !bot && fingerInput())) drawCrosshair(g, aim.x, aim.y, fire);
     fx.renderFlash(g);
     if (session.phase === "finished") finishRun();
   } else if (mode === "result" || mode === "saved") {

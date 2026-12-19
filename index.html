@@ -16,6 +16,12 @@
   <meta name="theme-color" content="#14213D">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <!-- added to an iPhone home screen: its own icon, and it opens without the browser bars -->
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="SKY LIMIT">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -41,6 +47,7 @@
       <p id="title-event" class="event-note hidden"></p>
       <button id="start-btn" class="cta">Click to start</button>
       <p class="muted small">Your score is ranked against everyone who played today.</p>
+      <p class="sideways-tip">Turn your phone sideways for a wider view.</p>
     </div>
     <aside class="title-board">
       <h2>TODAY'S TOP 5</h2>

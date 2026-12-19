@@ -277,4 +277,8 @@ button.cta, .title-board h2, ol.board, .chip b, .team-pick button.team, .pills l
   #title .sub { margin: 6px 0 18px; }
   #title .pills { margin-bottom: 20px; }
   #title .course-note { margin: -6px 0 18px; } /* a wrapped pill row ends low: the note keeps clear of it */
+  #title-top li:nth-child(n+4) { display: none; } /* the top 3 here; Full board has the rest */
 }
+/* Flick's covers stand close together on an upright phone: a gentle nudge to turn it */
+.sideways-tip { display: none; margin: 10px 0 0; font-size: 14px; color: var(--sky); }
+@media (max-width: 600px) and (orientation: portrait) and (pointer: coarse) { .sideways-tip { display: block; } }
