@@ -251,6 +251,44 @@ export class LastHitStage {
   }
 
   /**
+   * Shows the rule in play over a first-time player's drones: WAIT over a white bar and CLICK! over a
+   * gold one. The labels go away after three last hits.
+   * @param {CanvasRenderingContext2D} g
+   * @param {Drone} d
+   * @param {{ x: number, y: number }} p
+   * @param {number} r
+   * @param {boolean} open
+   * @param {number} t ms into the stage
+   * @param {number} now
+   */
+  drawPrompt(g, d, p, r, open, t, now) {
+    if (!open && (this.times.length > 0 || t - d.spawnAt < 300)) return; // WAIT only until the first hit
+    const y = p.y - r * 2.05;
+    g.save();
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.shadowColor = "rgba(0,0,0,0.75)";
+    g.shadowBlur = 8;
+    if (open) {
+      const beat = 0.5 + 0.5 * Math.sin(now / 70);
+      g.font = `700 ${Math.round(r * 0.62 + 4 * beat)}px ${DISPLAY}`;
+      g.fillStyle = "#FFD36B";
+      g.fillText(this.touch ? "TAP!" : "CLICK!", p.x, y);
+      // a gold ring closing in on the drone
+      g.strokeStyle = `rgba(255,211,107,${0.4 + 0.5 * beat})`;
+      g.lineWidth = 3;
+      g.beginPath();
+      g.arc(p.x, p.y, r * (1.9 - 0.3 * beat), 0, Math.PI * 2);
+      g.stroke();
+    } else {
+      g.font = `700 ${Math.round(r * 0.45)}px ${DISPLAY}`;
+      g.fillStyle = "rgba(255,255,255,0.6)";
+      g.fillText("WAIT", p.x, y);
+    }
+    g.restore();
+  }
+
+  /**
    * @param {CanvasRenderingContext2D} g
    * @param {number} w
    * @param {number} h
@@ -284,6 +322,22 @@ export class LastHitStage {
       d.rotAt = now;
       drawDrone(g, p.x, p.y + Math.sin(now / 300 + d.fx * 9) * 3 * (1 - k), r * (1 - 0.75 * k), this.hp(d, t) / 100,
         LAST_HIT_DAMAGE / 100, open, left, now - d.earlyAt < 260, lost, d.rot);
+      g.restore();
+      if (!lost && this.times.length < 3) this.drawPrompt(g, d, p, r, open, t, now);
+    }
+    // Playtesters stood still through the first wave, not knowing what to do: until a player has
+    // taken a last hit and two drones got away, the rule stays on screen.
+    if (this.times.length === 0 && this.lost >= 2) {
+      const word = this.touch ? "Tap" : "Click";
+      g.save();
+      g.font = `700 ${Math.round(Math.min(30, this.w / 22))}px ${DISPLAY}`;
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.shadowColor = "rgba(0,0,0,0.8)";
+      g.shadowBlur = 12;
+      g.fillStyle = "#FFD36B";
+      g.globalAlpha = 0.75 + 0.25 * Math.sin(now / 180);
+      g.fillText(`${word} a drone when its bar turns GOLD`, this.w / 2, this.h * 0.86); // the empty foot of the lane
       g.restore();
     }
     // The hit's time rises from the drone you broke. It used to sit at a fixed spot over the tower,
