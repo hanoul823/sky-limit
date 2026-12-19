@@ -21,7 +21,7 @@ export const TIPS = {
   escape: (/** @type {number} */ n) => `${n} monsters got away. Click on first sight and correct as you go.`,
   trail: (/** @type {number} */ n) => `You trailed the ship ${n}% of the time. Aim where it is going, not where it is.`,
   over: (/** @type {number} */ n) => `You ran past the ship ${n}% of the time. Ease off through the turns.`,
-  clean: (/** @type {number} */ _n) => `Clean run on every stage. Now beat today's #1 on the same course.`,
+  clean: (/** @type {number} */ _n) => `Clean run on every stage. Only speed is left, and the course stays the same all day.`,
 };
 
 /**

@@ -366,8 +366,9 @@ tests.push(
   ["profile: per-stat percentiles and crowd average", () => {
     const today = [{ scores: [100, 100, 100] }, { scores: [500, 500, 500] }, { scores: [900, 900, 900] }, {}];
     // 3 runs with scores + you = 4 places
-    eq(statTopPct([600, 50, 950], today).join(","), "50,100,25");
-    eq(statTopPct([900, 900, 900], today).join(","), "25,25,25", "tie with the best counts as first");
+    eq(statTopPct([600, 50, 950], today).join(","), "50,100,0", "nobody higher today: 0, the best");
+    eq(statTopPct([900, 900, 900], today).join(","), "0,0,0", "tie with the best counts as the best");
+    eq(statText(0), "Best", "first of the day reads as the best, not 'Top 25%'");
     eq(statText(25), "Top 25%");
     eq(statText(50), "Top 50%");
     eq(statText(64), "Beat 36%", "the bottom half sees who they beat");
@@ -403,7 +404,9 @@ tests.push(
     eq(parseCard(url.split("#")[1] + "&k=0%3Cb%3E")?.team, null, "no markup in a team name");
     eq(parseCard("#i=AAA&t=99999&s=1-2-3&q=1-2-3&r=1&n=1&d=20270105"), null);
     eq(parseCard("#i=AAA&t=10&s=1-2-3&q=1-2-3&r=5&n=4&d=20270105"), null, "place cannot exceed player count");
-    eq(parseCard("#i=AAA&t=10&s=1-2-3&q=0-2-3&r=1&n=1&d=20270105"), null);
+    eq(parseCard("#i=AAA&t=10&s=1-2-3&q=-1-2-3&r=1&n=1&d=20270105"), null);
+    eq(parseCard("#i=AAA&t=10&s=1-2-3&q=0-2-101&r=1&n=1&d=20270105"), null);
+    eq(parseCard("#i=AAA&t=10&s=1-2-3&q=0-2-3&r=1&n=1&d=20270105")?.statPct.join(","), "0,2,3", "0 is the day's best");
     eq(parseCard("#i=a%3Cb%3Ec&t=10&s=1-2-3&q=1-2-3&r=1&n=2&d=20270105")?.initials, "ABC", "markup characters are dropped");
     eq(parseCard(""), null);
   }],

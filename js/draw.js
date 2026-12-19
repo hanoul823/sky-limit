@@ -638,6 +638,11 @@ export function drawRadar(g, cx, cy, r, scores, avg, grow = 1) {
   g.textBaseline = "middle";
   STAT_LABELS.forEach((label, i) => {
     const [x, y] = pt(i, 1.22);
+    // the stage's own picture (drone, monster, starship) before its name, as on the tiles below
+    const ir = r * 0.075;
+    g.save();
+    drawStageIcon(g, i, x - g.measureText(label).width / 2 - ir * 1.6, y, ir);
+    g.restore();
     g.fillStyle = COLORS.dim;
     g.fillText(label, x, y);
     g.fillStyle = COLORS.white;

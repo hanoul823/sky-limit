@@ -389,7 +389,7 @@ function showResult(sum, isDemo) {
   ["res-react-p", "res-acc-p", "res-track-p"].forEach((id, i) => {
     // "Room to climb" already reads as today's place, and with "today" it wraps in the tile
     const t = statText(lastProfile.statPct[i]);
-    el(id).textContent = !crowd ? "" : t.includes("%") ? `${t} today` : t;
+    el(id).textContent = !crowd ? "" : t.includes("%") || t === "Best" ? `${t} today` : t;
   });
   const pl = placeAmong(sum.total, others);
   const ps = proStats(todays);
@@ -429,10 +429,22 @@ function drawResultRadar(grow) {
   drawRadar(rg, radarCanvas.width / 2, radarCanvas.height * 0.53, r, lastSummary.scores, lastProfile.avg, grow);
 }
 
+/**
+ * The three result tiles, counted up with the total so the numbers land together.
+ * @param {number} k 0..1
+ */
+function setTiles(k) {
+  if (!lastSummary) return;
+  el("res-react").textContent = `${Math.round(lastSummary.cs * k)} CS`;
+  el("res-acc").textContent = `${Math.round(lastSummary.accuracy * 100 * k)}%`;
+  el("res-track").textContent = `${Math.round(lastSummary.trackRatio * 100 * k)}%`;
+}
+
 /** Show the final score at once (the player saved before the count-up finished). */
 function finishCountUp() {
   if (!lastSummary) return;
   el("res-total").textContent = String(lastSummary.total);
+  setTiles(1);
   drawResultRadar(1);
 }
 
@@ -452,12 +464,20 @@ function fitTitle() {
   if (s < 1) for (const c of parts) c.style.zoom = s.toFixed(3);
 }
 
+/** Same test as the CSS that stacks the result card into one column. */
+const PHONE_UPRIGHT = window.matchMedia("(max-width: 600px) and (orientation: portrait)");
 /** Scale the result card to fill the screen: readable on a booth TV, never cut off on a laptop. */
 function fitCard() {
   if (!resultCard || el("result").classList.contains("hidden")) return;
   resultCard.style.transform = "none";
+  resultCard.style.zoom = "";
   const w = resultCard.offsetWidth, h = resultCard.offsetHeight;
   if (!w || !h) return;
+  if (PHONE_UPRIGHT.matches) {
+    // one column that fits the width and scrolls; zoom (not a transform) so the scroll height is right
+    resultCard.style.zoom = Math.min(1, (W * 0.96) / w).toFixed(3);
+    return;
+  }
   const s = Math.min((W * 0.94) / w, (H * 0.94) / h, 1.8);
   resultCard.style.transform = `scale(${s.toFixed(3)})`;
 }
@@ -1240,6 +1260,7 @@ function frame() {
       const eased = 1 - Math.pow(1 - k, 3);
       if (k < 1 || el("res-total").textContent !== String(lastSummary.total)) {
         el("res-total").textContent = String(Math.round(lastSummary.total * eased));
+        setTiles(eased);
         drawResultRadar(eased);
         if (k < 1 && now - lastCountTick > 45) { lastCountTick = now; if (!demoResult) sfx.count(); }
       }

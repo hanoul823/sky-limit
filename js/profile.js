@@ -29,7 +29,8 @@ export function playerType(scores) {
 
 /**
  * "Top X%" for each stat among today's runs plus yours (1..100, lower is better).
- * Ties share the better place, so matching the best run counts as first.
+ * 0 means nobody today did better (ties share the better place), so the best of the day
+ * reads "Best" instead of "Top 17%" with six runs on the board.
  * Runs saved before stage scores were stored are skipped.
  * @param {number[]} scores
  * @param {{ scores?: number[] }[]} today
@@ -38,6 +39,7 @@ export function statTopPct(scores, today) {
   const withScores = today.filter((e) => Array.isArray(e.scores) && e.scores.length === 3);
   return scores.map((s, i) => {
     const higher = withScores.filter((e) => /** @type {number[]} */ (e.scores)[i] > s).length;
+    if (higher === 0 && withScores.length) return 0;
     return Math.max(1, Math.round(((higher + 1) / (withScores.length + 1)) * 100));
   });
 }
@@ -45,9 +47,10 @@ export function statTopPct(scores, today) {
 /**
  * How a per-stat place reads on screen. The bottom half sees how many they are ahead of
  * ("Beat 36%") instead of "Top 100%", which reads like a win to some and a joke to others.
- * @param {number} pct from statTopPct, 1..100
+ * @param {number} pct from statTopPct, 0..100
  */
 export function statText(pct) {
+  if (pct === 0) return "Best";
   if (pct <= 50) return `Top ${pct}%`;
   const ahead = 100 - pct;
   // short enough to stay on one line in a result tile, like "Top 10% today"
@@ -129,7 +132,7 @@ export function parseCard(hash) {
   const dayRaw = p.get("d") || "";
   const okScore = (/** @type {number} */ n) => Number.isFinite(n) && n >= 0 && n <= 1000;
   if (scores.length !== 3 || !scores.every(okScore)) return null;
-  if (statPct.length !== 3 || !statPct.every((n) => Number.isFinite(n) && n >= 1 && n <= 100)) return null;
+  if (statPct.length !== 3 || !statPct.every((n) => Number.isFinite(n) && n >= 0 && n <= 100)) return null;
   if (!Number.isFinite(total) || total < 0 || total > 3000) return null;
   if (!Number.isInteger(place) || !Number.isInteger(of) || place < 1 || of < place || of > 100000) return null;
   if (!/^\d{8}$/.test(dayRaw)) return null;

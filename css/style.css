@@ -211,3 +211,19 @@ button.cta, .title-board h2, ol.board, .chip b, .team-pick button.team, .pills l
   .op-grid button { padding: 7px 12px; }
   .op-grid button.cta { padding: 9px 20px; font-size: 18px; }
 }
+/* a phone held upright: one column the width of the phone, scrolling, instead of the desktop card shrunk to tiny type */
+@media (max-width: 600px) and (orientation: portrait) {
+  #result { overflow-y: auto; align-items: flex-start; padding: 12px 0 24px; }
+  #result .card { width: 440px; flex: none; padding: 22px 18px; }
+  #result .card-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  #result .rank { font-size: 52px; }
+  #result .type { font-size: 34px; }
+  #res-radar { width: 340px; height: 309px; margin: 0 auto; }
+  .tiles { gap: 8px; }
+  .tile-k { font-size: 13px; }
+  #res-react-ms { white-space: nowrap; }
+  /* the card scrolls on an upright phone: keep Save score in reach at the bottom */
+  #initials-box .row { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; margin: 0; padding: 14px 0 16px; background: linear-gradient(to top, #0b1428 72%, rgba(11,20,40,0)); }
+  #initials-box { padding-bottom: 84px; }
+  .place { font-size: 26px; }
+}

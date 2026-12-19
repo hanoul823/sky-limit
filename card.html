@@ -11,7 +11,9 @@
     @font-face { font-family: "Chakra Petch"; font-weight: 600; src: url("assets/fonts/ChakraPetch-SemiBold.ttf") format("truetype"); }
     html, body { margin: 0; background: #0b1428; color: #fff; font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
     main { max-width: 540px; margin: 0 auto; padding: 16px; text-align: center; }
-    canvas { width: 100%; height: auto; border-radius: 18px; display: block; }
+    /* a hairline edge and a soft shadow, so the card's dark sky stands apart from the page */
+    canvas { width: 100%; height: auto; border-radius: 18px; display: block; box-shadow: 0 0 0 1px rgba(255,255,255,0.14), 0 14px 40px rgba(0,0,0,0.55); }
+    a.ghost { display: inline-block; text-decoration: none; font-weight: 800; border-radius: 12px; padding: 14px 22px; }
     .row { display: flex; gap: 10px; justify-content: center; margin: 16px 0; flex-wrap: wrap; }
     button { font: inherit; font-weight: 800; border: 0; border-radius: 12px; padding: 14px 22px; cursor: pointer; text-decoration: none; }
     .cta { background: #ff6b5b; color: #0b1428; }
@@ -26,6 +28,7 @@
     <div class="row">
       <button id="save" class="cta">Save image</button>
       <button id="share" class="ghost">Share</button>
+      <a id="play" class="ghost" href="./">Try to beat it</a>
     </div>
     <p>Your card is built from the link itself. Nothing about you is stored on a server.</p>
   </main>
