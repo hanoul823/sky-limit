@@ -65,6 +65,11 @@ const sfx = new Sfx();
 const music = new Music(() => sfx.ctx);
 const fx = new Fx();
 const lock = pointerLock(canvas, params.get("lock") !== "0");
+// A finger has no "movement" to lock: on a touch screen that also offers pointer lock (a touch laptop,
+// a tablet browser) a locked pointer sends every tap to the hidden mouse position instead of the finger.
+let lastPointerType = "mouse";
+window.addEventListener("pointerdown", (ev) => { lastPointerType = ev.pointerType; }, true);
+const fingerInput = () => lastPointerType === "touch" || lastPointerType === "pen" || window.matchMedia("(pointer: coarse)").matches;
 const resultCard = /** @type {HTMLElement} */ (document.querySelector("#result .card"));
 
 const settings = {
@@ -304,7 +309,7 @@ function startRun(withBot = false) {
   bus.post({ type: "live-start", gameId });
   if (!bot) {
     music.start();
-    lock.request();
+    if (!fingerInput()) lock.request();
   }
 }
 
@@ -403,7 +408,7 @@ function showResult(sum, isDemo) {
   }
   const moment = momentText(lastProfile.moment, proName(lastProfile.pro));
   el("res-beat").textContent = isDemo
-    ? "DEMO RUN · Click to play"
+    ? `DEMO RUN · ${TOUCH.matches ? "Tap" : "Click"} to play`
     : (pl.of > 1 ? placeText(pl.place, pl.of, "today") : "First run of the day. Set the bar!") + (proLine ? `\n${proLine.slice(3)}` : "");
   const momentEl = el("res-moment");
   const tag = document.createElement("b");
@@ -629,7 +634,8 @@ canvas.addEventListener("pointerdown", (ev) => {
     startRun(false);
     return;
   }
-  if (!lock.locked()) lock.request(); // re-lock after Esc
+  if (ev.pointerType !== "mouse") lock.release(); // a finger aims where it lands
+  else if (!lock.locked()) lock.request(); // re-lock after Esc
   const p = lock.locked() ? pointer : toLocal(ev);
   pointer = p; // a touch that lands without moving still moves the crosshair
   // ev.timeStamp uses the same clock as performance.now(), and is closer to the real click.
@@ -926,8 +932,10 @@ function drawIntro(s, now) {
   g.fillRect(0, 0, W, H);
   // The whole card shrinks on a small or short window (a laptop browser, a phone on its side) and
   // never starts above the HUD and its banner, which end about 120 px down.
-  const k = Math.max(0.45, Math.min(1, W / 1150, (H - 134) / 440));
-  const top = Math.max(126, H / 2 - 190 * k), bandH = 250 * k;
+  // A phone held upright has height to spare but no width: the pictures go under the title, not beside it.
+  const upright = W < 640 && H > W * 1.2;
+  const k = upright ? Math.min(1, W / 430) : Math.max(0.45, Math.min(1, W / 1150, (H - 134) / 440));
+  const top = Math.max(126, H / 2 - (upright ? 250 : 190) * k), bandH = (upright ? 380 : 250) * k;
   // a band across the screen that slides in, with coral rules top and bottom
   g.save();
   g.translate((1 - ease) * -W, 0);
@@ -945,14 +953,31 @@ function drawIntro(s, now) {
   g.save();
   g.translate((1 - ease) * W * 0.15, 0);
   g.globalAlpha = ease;
-  drawCenteredText(g, `STAGE ${s.index + 1} OF ${STAGES.length}`, W / 2, top + 42 * k, 26 * k, COLORS.sky);
-  drawCenteredText(g, C.title, W / 2, top + 118 * k, 104 * k, COLORS.white);
-  const hint = C === TrackStage && s.follow ? `The starship flies ${s.follow.who}'s line. Shadow their hand.` : C.hint;
-  // the hint is the one long line: keep it inside the coral rules, smaller if it has to be
-  g.font = `700 ${30 * k}px ${DISPLAY}`;
-  const hintSize = 30 * k * Math.min(1, (W * 0.64) / g.measureText(hint).width);
-  drawCenteredText(g, hint, W / 2, top + 200 * k, hintSize, "rgba(255,255,255,0.85)");
-  drawIntroLegend(C, W / 2, top + 102 * k, now, k);
+  drawCenteredText(g, `STAGE ${s.index + 1} OF ${STAGES.length}`, W / 2, top + 42 * k, (upright ? 21 : 26) * k, COLORS.sky);
+  let hint = C === TrackStage && s.follow ? `The starship flies ${s.follow.who}'s line. Shadow their hand.` : C.hint;
+  if (TOUCH.matches) hint = hint.replace(/^Click/, "Tap"); // a finger, not a mouse
+  if (upright) {
+    g.font = `700 ${72 * k}px ${DISPLAY}`;
+    drawCenteredText(g, C.title, W / 2, top + 100 * k, 72 * k * Math.min(1, (W * 0.86) / g.measureText(C.title).width), COLORS.white);
+    // the hint wraps onto two lines at a readable size instead of shrinking to fit one
+    const size = 21 * k;
+    g.font = `700 ${size}px ${DISPLAY}`;
+    const lines = [""];
+    for (const word of hint.split(" ")) {
+      const next = lines[lines.length - 1] ? `${lines[lines.length - 1]} ${word}` : word;
+      if (g.measureText(next).width > W * 0.86 && lines[lines.length - 1]) lines.push(word);
+      else lines[lines.length - 1] = next;
+    }
+    lines.forEach((l, i) => drawCenteredText(g, l, W / 2, top + (162 + i * 28) * k, size, "rgba(255,255,255,0.85)"));
+    drawIntroLegend(C, W / 2, top + 268 * k, now, k * 0.9, W * 0.24);
+  } else {
+    drawCenteredText(g, C.title, W / 2, top + 118 * k, 104 * k, COLORS.white);
+    // the hint is the one long line: keep it inside the coral rules, smaller if it has to be
+    g.font = `700 ${30 * k}px ${DISPLAY}`;
+    const hintSize = 30 * k * Math.min(1, (W * 0.64) / g.measureText(hint).width);
+    drawCenteredText(g, hint, W / 2, top + 200 * k, hintSize, "rgba(255,255,255,0.85)");
+    drawIntroLegend(C, W / 2, top + 102 * k, now, k);
+  }
   g.restore();
   // countdown inside a ring that empties
   const step = INTRO_MS / 3;
@@ -999,9 +1024,9 @@ function drawIntro(s, now) {
  * @param {number} cy
  * @param {number} now
  * @param {number} k size, 1 on a full-size screen
+ * @param {number} [dx] how far each picture sits from the middle
  */
-function drawIntroLegend(C, cx, cy, now, k) {
-  const dx = Math.min(360, W * 0.3);
+function drawIntroLegend(C, cx, cy, now, k, dx = Math.min(360, W * 0.3)) {
   const spin = now * 0.018 * MOTION.pace;
   /** @type {[string, string][]} */
   let labels;
