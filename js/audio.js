@@ -121,10 +121,22 @@ export class Sfx {
   }
   tick() { this.tone(520, 0.06, "sine", 0.12); }
   lock() { this.tone(700, 0.05, "sine", 0.06, 900); }
+  /** Losing the lock: the lock blip turned over, low and soft. */
+  slip() { this.tone(420, 0.12, "sine", 0.06, 260); }
+  /**
+   * One of the last three seconds of a stage: a quiet tick, a little higher on the last.
+   * @param {number} sec seconds left, 3..1
+   */
+  endTick(sec) { this.tone(sec <= 1 ? 880 : 660, 0.045, "sine", 0.06); }
   count() { this.tone(1200 + Math.random() * 200, 0.025, "square", 0.04); }
-  milestone() {
-    this.tone(784, 0.1, "triangle", 0.16);
-    setTimeout(() => this.tone(1046, 0.16, "triangle", 0.16), 90);
+  /**
+   * A streak milestone: a rising chime that starts higher with every five in a row.
+   * @param {number} [level] 1 at five in a row, 2 at ten, ...
+   */
+  milestone(level = 1) {
+    const up = Math.pow(2, (Math.min(level, 4) - 1) * 2 / 12);
+    [784, 988, 1175].slice(0, level >= 2 ? 3 : 2).forEach((f, i) =>
+      setTimeout(() => this.tone(f * up, i ? 0.16 : 0.1, "triangle", 0.15), i * 80));
   }
   record() {
     [523, 659, 784, 1046, 784, 1046].forEach((f, i) => setTimeout(() => this.tone(f, i === 5 ? 0.5 : 0.14, "square", 0.12), i * 110));

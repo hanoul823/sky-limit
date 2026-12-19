@@ -43,8 +43,18 @@ button.danger { border-color: var(--coral); color: var(--coral); }
 }
 .hud-left { display: flex; gap: 12px; align-items: baseline; font-size: 24px; }
 .hud-right { text-align: right; font-size: 22px; }
-.hud-bar { height: 10px; background: rgba(255,255,255,0.15); border-radius: 6px; overflow: hidden; }
-#hud-fill { height: 100%; width: 0; background: var(--coral); transition: width 0.1s linear; }
+/* one segment per stage: its picture, then how much of that stage is gone */
+.hud-bar { display: flex; gap: 14px; align-items: center; min-width: 0; }
+.hud-seg { flex: 1; display: flex; gap: 8px; align-items: center; min-width: 0; opacity: 0.45; transition: opacity 0.2s; }
+.hud-seg.now, .hud-seg.done { opacity: 1; }
+.seg-icon { width: 20px; height: 20px; flex: none; }
+.seg-track { flex: 1; height: 10px; background: rgba(255,255,255,0.15); border-radius: 6px; overflow: hidden; }
+.seg-fill { height: 100%; width: 0; background: var(--coral); transition: width 0.1s linear; }
+.hud-seg.done .seg-fill { background: #ffb4a8; }
+/* the last three seconds of a stage: the bar blinks so the end never comes out of nowhere */
+.hud-seg.ending .seg-track { animation: seg-blink 0.5s steps(1) infinite; }
+@keyframes seg-blink { 50% { background: rgba(255,107,91,0.55); } }
+body.calm .hud-seg.ending .seg-track { animation: none; background: rgba(255,107,91,0.45); }
 
 /* Screens */
 .screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
@@ -135,6 +145,8 @@ dialog#operator h2 { margin: 0; }
   .hud { grid-template-columns: max-content 1fr max-content; gap: 14px; padding: 0 16px; height: 56px; }
   .hud-left { font-size: 18px; gap: 8px; }
   .hud-right { font-size: 16px; }
+  .hud-bar { gap: 6px; }
+  .hud-seg { gap: 4px; }
 }
 
 /* Today's course, coaching, health, reduced motion */
@@ -155,6 +167,9 @@ dialog#operator h2 { margin: 0; }
 .team-pick #team-1.on { background: rgba(142,197,255,0.22); border: 2px solid var(--sky); color: var(--sky); }
 .team-pick button.team.on::before { content: "✓ "; }
 .hud-best { font-size: 18px; }
+/* racing someone: your number goes mint when you lead, coral when you trail */
+.hud-best .you.ahead { color: var(--mint); }
+.hud-best .you.behind { color: var(--coral); }
 .coach { display: flex; gap: 10px; align-items: baseline; text-align: left; background: rgba(255,107,91,0.12);
   border-left: 4px solid var(--coral); border-radius: 10px; padding: 10px 14px; margin: 0 0 14px; font-size: 17px; line-height: 1.35; }
 .coach-k { color: var(--coral); font-weight: 900; letter-spacing: 0.12em; font-size: 14px; flex: none; }
@@ -172,4 +187,13 @@ button.cta, .title-board h2, ol.board, .chip b, .team-pick button.team, .pills l
 /* the race banner under a narrow HUD: one line, smaller (after the display-font size above) */
 @media (max-width: 900px) {
   .hud-best { top: 52px; font-size: 13px; padding: 5px 12px; white-space: nowrap; max-width: 94vw; overflow: hidden; text-overflow: ellipsis; }
+}
+/* a phone held upright: no room between the stage name and the score, so the three bars get their own row */
+@media (max-width: 600px) {
+  .hud { grid-template-columns: max-content 1fr; grid-template-areas: "left right" "bar bar"; row-gap: 6px; height: auto; padding: 12px 16px 14px; }
+  .hud-left { grid-area: left; }
+  .hud-right { grid-area: right; }
+  .hud-bar { grid-area: bar; }
+  .seg-icon { width: 16px; height: 16px; }
+  .hud-best { top: 70px; }
 }

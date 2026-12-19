@@ -129,6 +129,15 @@ let demoResult = false;
 let today = { totals: /** @type {number[]} */ ([]), best: /** @type {import("./leaderboard.js").Entry | null} */ (null) };
 let lastIntroSecond = -1;
 let wasLocked = false;
+/** When the current lock on the track stage started, and when it last slipped (for the coral flash). */
+let lockedAt = 0;
+let slipAt = -Infinity;
+/** The last three seconds of a stage blink and tick; the second last ticked. */
+const ENDING_MS = 3000;
+const SLIP_MS = 320;
+let endTick = 0;
+/** @type {HTMLElement[]} */
+const hudSegs = Array.from(document.querySelectorAll(".hud-seg"));
 let lastMoteAt = 0;
 let lastCountTick = 0;
 
@@ -287,6 +296,8 @@ function startRun(withBot = false) {
   fx.clear();
   lastIntroSecond = -1;
   wasLocked = false;
+  slipAt = -Infinity;
+  endTick = 0;
   lastInputAt = performance.now();
   demoResult = false;
   setMode("play");
@@ -616,8 +627,11 @@ function feedback(outcome, x, y) {
       fx.burst(x, y, "#FFE27A", 6, 260);
       fx.shake(2.5);
       if (st.streak > 0 && st.streak % 5 === 0) {
-        fx.text(x, y - 40, `x${st.streak} STREAK`, COLORS.mint, 30);
-        sfx.milestone();
+        // every five in a row: said in words by the crosshair, with a chime that climbs each time
+        const level = st.streak / 5;
+        fx.text(x, y - 46, `${st.streak} IN A ROW`, level >= 2 ? GOLD : COLORS.mint, level >= 2 ? 34 : 30);
+        if (level >= 2) fx.ring(x, y, GOLD, 90);
+        sfx.milestone(level);
       }
     } else if (st instanceof LastHitStage) {
       sfx.droneBreak();
@@ -928,8 +942,25 @@ function updateHud() {
   const C = STAGES[Math.min(session.index, STAGES.length - 1)];
   el("hud-stage").textContent = C.title;
   el("hud-step").textContent = `${Math.min(session.index + 1, STAGES.length)}/${STAGES.length}`;
-  el("hud-fill").style.width = `${Math.round(session.progress() * 100)}%`;
-  el("hud-info").textContent = session.phase === "play" ? session.stage.hud() : "";
+  const now = performance.now();
+  const st = session.stage;
+  const left = session.phase === "play" ? st.duration - (now - st.start) : Infinity;
+  const ending = left <= ENDING_MS;
+  hudSegs.forEach((seg, i) => {
+    const done = i < session.index || session.phase === "finished";
+    const here = i === session.index && session.phase !== "finished";
+    seg.classList.toggle("done", done);
+    seg.classList.toggle("now", here);
+    seg.classList.toggle("ending", here && ending);
+    const fill = done ? 1 : here && session.phase === "play" ? st.progress(now) : 0;
+    const bar = /** @type {HTMLElement} */ (seg.querySelector(".seg-fill"));
+    bar.style.width = `${Math.round(fill * 100)}%`;
+  });
+  // a soft tick on each of the last three seconds, so the stage never ends out of nowhere
+  const sec = ending ? Math.ceil(left / 1000) : 0;
+  if (sec > 0 && sec !== endTick && !bot) sfx.endTick(sec);
+  endTick = sec;
+  el("hud-info").textContent = session.phase === "play" ? st.hud() : "";
 }
 
 /** Things a stage did on its own this frame: a drone the lane took. */
@@ -951,7 +982,14 @@ function stageEvents() {
 function trackEffects(now) {
   const st = session?.stage;
   if (!(st instanceof TrackStage)) { wasLocked = false; return; }
-  if (st.locked && !wasLocked && !bot) sfx.lock();
+  if (st.locked && !wasLocked) {
+    lockedAt = now;
+    if (!bot) sfx.lock();
+  } else if (!st.locked && wasLocked && now - lockedAt > 250 && now - slipAt > 500) {
+    // a lock that held a moment and then slipped: the reticle flashes coral with a low note
+    slipAt = now;
+    if (!bot) sfx.slip();
+  }
   wasLocked = st.locked;
   if (st.locked && now - lastMoteAt > 40) {
     lastMoteAt = now;
@@ -961,11 +999,33 @@ function trackEffects(now) {
 }
 
 // ---------- race today's leader ----------
-/** @param {string} text */
-function setHudBest(text) {
-  if (text === lastHudBest) return;
-  lastHudBest = text;
-  el("hud-best").textContent = text;
+/**
+ * The banner under the HUD. When racing someone, `you` is your side of it, colored by who leads.
+ * @param {string} text
+ * @param {{ you: string, mine: number, theirs: number }} [race]
+ */
+function setHudBest(text, race) {
+  const key = race ? `${text}|${race.you}|${Math.sign(race.mine - race.theirs)}` : text;
+  if (key === lastHudBest) return;
+  lastHudBest = key;
+  const box = el("hud-best");
+  box.textContent = text;
+  if (!race) return;
+  const you = document.createElement("span");
+  you.className = race.mine > race.theirs ? "you ahead" : race.mine < race.theirs ? "you behind" : "you";
+  you.textContent = race.you;
+  box.append(you);
+}
+
+/**
+ * "WHO 8 CS  ·  YOU 7": their score, then yours in its own color.
+ * @param {string} head
+ * @param {number} theirs
+ * @param {number} mine
+ * @param {string} [unit]
+ */
+function raceLine(head, theirs, mine, unit = "") {
+  setHudBest(`${head}  ·  `, { you: `YOU ${mine}${unit}`, mine, theirs });
 }
 
 /**
@@ -983,9 +1043,11 @@ function raceGhost(now, dt) {
   if (!ghost) return;
   const who = racingPro ? proName(ghost.initials) : ghost.initials;
   if (st instanceof LastHitStage) {
-    setHudBest(`${who} ${ghostHitsBy(ghost.lastHits, now - st.start)} CS  ·  YOU ${st.cs}`);
+    const theirs = ghostHitsBy(ghost.lastHits, now - st.start);
+    raceLine(`${who} ${theirs} CS`, theirs, st.cs);
   } else if (st instanceof FlickStage) {
-    setHudBest(`${who} ${ghostHitsBy(ghost.flickHits, now - st.start)} HITS  ·  YOU ${st.hits}`);
+    const theirs = ghostHitsBy(ghost.flickHits, now - st.start);
+    raceLine(`${who} ${theirs} HITS`, theirs, st.hits);
   } else if (st instanceof TrackStage && st.follow) {
     // The glider is the pro's hand, so their ring would sit on it: show how well you shadow them instead.
     const mine = st.totalMs ? Math.round((100 * st.onMs) / st.totalMs) : 0;
@@ -1003,7 +1065,7 @@ function raceGhost(now, dt) {
     }
     const theirs = ghostTrack.total ? Math.round((100 * ghostTrack.on) / ghostTrack.total) : 0;
     const mine = st.totalMs ? Math.round((100 * st.onMs) / st.totalMs) : 0;
-    setHudBest(`${who} ${theirs}%  ·  YOU ${mine}%`);
+    raceLine(`${who} ${theirs}%`, theirs, mine, "%");
   }
 }
 
@@ -1085,6 +1147,11 @@ document.querySelectorAll(".pill-icon").forEach((c, i) => {
   const ig = cv.getContext("2d");
   if (ig) drawStageIcon(ig, i, 22, 22, 17);
 });
+document.querySelectorAll(".seg-icon").forEach((c, i) => {
+  const cv = /** @type {HTMLCanvasElement} */ (c);
+  const ig = cv.getContext("2d");
+  if (ig) drawStageIcon(ig, i, 20, 20, 16);
+});
 document.querySelectorAll(".tile-icon").forEach((c, i) => {
   const cv = /** @type {HTMLCanvasElement} */ (c);
   const ig = cv.getContext("2d");
@@ -1152,7 +1219,7 @@ function frame() {
     const fire = Math.max(0, 1 - (now - shotAt) / RECOIL_MS) * MOTION.pace;
     const aim = bot ?? pointer;
     const st = session.stage;
-    if (session.phase === "play" && st instanceof TrackStage) drawLockReticle(g, aim.x, aim.y, st.radius(), st.locked);
+    if (session.phase === "play" && st instanceof TrackStage) drawLockReticle(g, aim.x, aim.y, st.radius(), st.locked, Math.max(0, 1 - (now - slipAt) / SLIP_MS));
     else drawCrosshair(g, aim.x, aim.y, fire);
     fx.renderFlash(g);
     if (session.phase === "finished") finishRun();

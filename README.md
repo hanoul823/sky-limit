@@ -74,11 +74,12 @@ After you save, a QR code links to `card.html`, which redraws the card on your p
 - **Safe on two monitors.** During a run the game locks the mouse to its own window and moves the crosshair from raw mouse movement. A wide flick can't carry the cursor onto the leaderboard screen and click it. `?lock=0` turns this off.
 - **Fair reaction timing.** Last-hit time counts from the frame that first shows the gold bar, so a slower PC or a 30 Hz screen adds no time to your result.
 - **Second-screen leaderboard.** Open `board.html` in another window (or press Ctrl+Shift+O → *Open leaderboard window*). It updates the moment a score is saved, with no server, and plays a full-screen celebration when someone takes the day's top spot.
-- **Something to chase.** During a run the HUD shows today's best score, and each stage break shows your running total and where that pace would place you today.
+- **Something to chase.** During a run the HUD shows today's best score, and each stage break shows your running total and where that pace would place you today. When you race the leader or the pro, your number turns mint while you lead and coral while you trail.
+- **Always know where you are.** The top bar has one segment per stage, each with its picture, and the current one blinks with soft ticks in its last three seconds.
 - **Resets itself.** A run left idle for 15 s returns to the title. An unsaved result is saved after 25 s with blank initials, and the saved screen returns to the title after 15 s, enough time to scan the QR code.
 - **Public-screen safe initials.** Three characters, A–Z and 0–9, with a blocklist for offensive combos.
 - **Operator menu** (Ctrl+Shift+O): sound, music, normal/hard difficulty, attract-mode demo, pro run, team battle and team names, CSV export, clear today's scores.
-- **Feedback you can feel.** Hit sparks, screen shake on mistakes, a hit sound that climbs with your streak, and a synthesized background track.
+- **Feedback you can feel.** Hit sparks, screen shake on mistakes, a hit sound that climbs with your streak, a "5 IN A ROW" call with a rising chime every five, a coral flash when a track lock slips, and a synthesized background track.
 - **Attract mode.** With demo mode on, a simulated player runs the game after 20 s of no input. Touching the mouse starts a real run.
 
 URL options:

@@ -707,15 +707,17 @@ export function drawCrosshair(g, x, y, fire = 0) {
  * @param {number} y
  * @param {number} r the starship's radius
  * @param {boolean} locked
+ * @param {number} [slip] 1 the moment a lock is lost, fading to 0: the corners flash coral and spring open
  */
-export function drawLockReticle(g, x, y, r, locked) {
-  const d = r * (locked ? 1.3 : 1.5);
+export function drawLockReticle(g, x, y, r, locked, slip = 0) {
+  const lost = !locked && slip > 0;
+  const d = r * (locked ? 1.3 : 1.5 - 0.2 * slip * slip);
   const len = r * 0.45;
   g.save();
   g.translate(x, y);
-  g.shadowColor = locked ? COLORS.mint : "rgba(0,0,0,0.65)";
-  g.shadowBlur = locked ? 10 : 4;
-  g.strokeStyle = locked ? COLORS.mint : COLORS.white;
+  g.shadowColor = locked ? COLORS.mint : lost ? COLORS.coral : "rgba(0,0,0,0.65)";
+  g.shadowBlur = locked ? 10 : lost ? 12 * slip : 4;
+  g.strokeStyle = locked ? COLORS.mint : lost ? COLORS.coral : COLORS.white;
   g.lineWidth = 3;
   g.lineCap = "square";
   g.beginPath();
