@@ -137,6 +137,11 @@ dialog#operator { background: var(--ink); color: var(--white); border: 2px solid
 dialog#operator::backdrop { background: rgba(0,0,0,0.6); }
 dialog#operator h2 { margin: 0; }
 .op-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+.op-h { grid-column: 1 / -1; margin: 8px 0 -2px; font-size: 13px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--sky); }
+.op-h:first-child { margin-top: 0; }
+.op-grid button.on { border-color: var(--mint); }
+.op-grid button.on::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--mint); vertical-align: 1px; }
+#op-health.warn { color: var(--coral); font-weight: 700; }
 .op-teams { grid-column: 1 / -1; display: flex; gap: 10px; align-items: center; font-weight: 700; }
 .op-teams input { flex: 1; min-width: 0; font: inherit; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; background: rgba(255,255,255,0.08); color: var(--white); border: 1px solid rgba(255,255,255,0.3); border-radius: 10px; padding: 8px 10px; }
 
@@ -201,7 +206,8 @@ button.cta, .title-board h2, ol.board, .chip b, .team-pick button.team, .pills l
 @media (max-height: 720px) {
   dialog#operator { padding: 14px 22px; }
   dialog#operator > p.muted.small:first-of-type { margin: 2px 0 0; }
-  .op-grid { gap: 7px; margin-top: 10px; }
+  .op-grid { gap: 6px; margin-top: 8px; }
+  .op-h { margin: 4px 0 -2px; }
   .op-grid button { padding: 7px 12px; }
   .op-grid button.cta { padding: 9px 20px; font-size: 18px; }
 }

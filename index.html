@@ -110,14 +110,7 @@
     <h2>Booth operator</h2>
     <p class="muted small">Open with Ctrl + Shift + O</p>
     <div class="op-grid">
-      <button id="op-board">Open leaderboard window</button>
-      <button id="op-full">Toggle fullscreen</button>
-      <button id="op-sound">Sound: on</button>
-      <button id="op-music">Music: on</button>
-      <button id="op-diff">Difficulty: normal</button>
-      <button id="op-demo">Demo mode: off</button>
-      <button id="op-course">Course: same for everyone today</button>
-      <button id="op-motion">Motion: full</button>
+      <h3 class="op-h">Event</h3>
       <button id="op-pro">Pro run: off</button>
       <button id="op-teams">Team battle: off</button>
       <label class="op-teams">Teams
@@ -125,9 +118,19 @@
         <span>vs</span>
         <input id="op-team-1" maxlength="12" autocomplete="off" spellcheck="false" aria-label="Second team name">
       </label>
+      <button id="op-course">Course: same for all today</button>
+      <button id="op-diff">Difficulty: normal</button>
+      <h3 class="op-h">Booth</h3>
+      <button id="op-board">Open leaderboard window</button>
+      <button id="op-full">Toggle fullscreen</button>
+      <button id="op-sound">Sound: on</button>
+      <button id="op-music">Music: on</button>
+      <button id="op-demo">Demo mode: off</button>
+      <button id="op-motion">Motion: full</button>
+      <h3 class="op-h">Scores</h3>
       <button id="op-csv">Export scores (CSV)</button>
       <button id="op-clear" class="danger">Clear today's scores</button>
-      <button id="op-close" class="cta">Close</button>
+      <button id="op-close" class="cta" autofocus>Close</button>
     </div>
     <p class="muted small" id="op-stats"></p>
     <p class="small" id="op-health"></p>

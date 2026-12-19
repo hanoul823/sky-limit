@@ -728,12 +728,19 @@ function openOperator() {
   refreshOperator();
   if (!op.open) op.showModal();
 }
+/** The health line in the menu, coral when the booth needs a look (slow frames, full storage). */
+function showOpHealth() {
+  const snap = health.snapshot(performance.now());
+  const line = el("op-health");
+  line.textContent = healthLine(snap, storage.failed);
+  line.classList.toggle("warn", storage.failed || (snap.fps > 0 && snap.fps < 50));
+}
 function refreshOperator() {
   el("op-sound").textContent = `Sound: ${sfx.enabled ? "on" : "off"}`;
   el("op-music").textContent = `Music: ${music.enabled ? "on" : "off"}`;
   el("op-diff").textContent = `Difficulty: ${settings.hard ? "hard" : "normal"}`;
   el("op-demo").textContent = `Demo mode: ${settings.demo ? "on" : "off"}`;
-  el("op-course").textContent = `Course: ${settings.daily ? "same for everyone today" : "random each run"}`;
+  el("op-course").textContent = `Course: ${settings.daily ? "same for all today" : "random each run"}`;
   el("op-motion").textContent = `Motion: ${settings.calm ? "reduced" : "full"}`;
   el("op-pro").textContent = `Pro run: ${eventCfg.proArmed ? "the next run is the pro's" : "off"}`;
   el("op-teams").textContent = `Team battle: ${eventCfg.teamsOn ? "on" : "off"}`;
@@ -741,7 +748,10 @@ function refreshOperator() {
     const input = /** @type {HTMLInputElement} */ (el(`op-team-${i}`));
     input.value = eventCfg.teams[i];
   });
-  el("op-health").textContent = healthLine(health.snapshot(performance.now()), storage.failed);
+  // switches that are on get a mint mark, so the menu reads at a glance
+  for (const [id, on] of /** @type {[string, boolean][]} */ ([["op-sound", sfx.enabled], ["op-music", music.enabled],
+    ["op-demo", settings.demo], ["op-pro", eventCfg.proArmed], ["op-teams", eventCfg.teamsOn]])) el(id).classList.toggle("on", on);
+  showOpHealth();
   el("op-stats").textContent = `Runs today: ${board.today(boardRunSettings()).length} · all time: ${board.all().length} · card link: ${cardBase()}`;
 }
 el("op-close").onclick = () => op.close();
@@ -1255,7 +1265,7 @@ const showHealth = params.get("health") === "1";
 el("health-line").classList.toggle("hidden", !showHealth);
 setInterval(() => {
   const line = healthLine(health.snapshot(performance.now()), storage.failed);
-  if (op.open) el("op-health").textContent = line;
+  if (op.open) showOpHealth();
   if (showHealth) el("health-line").textContent = line;
 }, 1000);
 
