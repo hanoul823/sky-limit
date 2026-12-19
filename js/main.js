@@ -170,6 +170,10 @@ function resize() {
   H = window.innerHeight;
   canvas.width = Math.round(W * dpr);
   canvas.height = Math.round(H * dpr);
+  // Drawn at exactly the visible size: on a phone 100vh is the height with the address bar hidden, so
+  // the picture was stretched down and a tap landed above its crosshair.
+  canvas.style.width = `${W}px`;
+  canvas.style.height = `${H}px`;
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (session) session.resize(W, H);
   fitCard();
@@ -637,7 +641,8 @@ function drawCardQR(entry, place, of) {
 /** @param {PointerEvent} ev */
 function toLocal(ev) {
   const r = canvas.getBoundingClientRect();
-  return { x: ev.clientX - r.left, y: ev.clientY - r.top };
+  // in the canvas's own units, even if the page has stretched it
+  return { x: (ev.clientX - r.left) * (r.width ? W / r.width : 1), y: (ev.clientY - r.top) * (r.height ? H / r.height : 1) };
 }
 
 window.addEventListener("pointermove", (ev) => {
@@ -1402,6 +1407,8 @@ setupOffline();
 // Expose a tiny handle for automated checks (soak test, video capture).
 // @ts-ignore
 window.__skylimit = {
+  /** the crosshair position, in canvas units (tests) */
+  pointer: () => ({ ...pointer }),
   board, startRun, fx,
   get mode() { return mode; },
   get session() { return session; },
