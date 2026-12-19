@@ -227,3 +227,17 @@ button.cta, .title-board h2, ol.board, .chip b, .team-pick button.team, .pills l
   #initials-box { padding-bottom: 84px; }
   .place { font-size: 26px; }
 }
+/* touch screens: initials arrows and team buttons at least a fingertip tall */
+@media (pointer: coarse) {
+  .slot button { padding: 13px 0; }
+  .team-pick button.team { min-height: 48px; }
+  .op-grid button { min-height: 44px; }
+  #title .logo { -webkit-touch-callout: none; user-select: none; }
+}
+/* a phone on its side: the result card keeps a readable size and scrolls, Save score pinned to the bottom */
+@media (max-height: 500px) and (pointer: coarse) {
+  #result { overflow-y: auto; align-items: flex-start; padding: 12px 0 24px; }
+  #result .card { flex: none; }
+  #initials-box .row { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; margin: 0; padding: 10px 0 12px; background: linear-gradient(to top, #0b1428 72%, rgba(11,20,40,0)); }
+  #initials-box { padding-bottom: 76px; }
+}

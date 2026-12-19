@@ -466,6 +466,8 @@ function fitTitle() {
 
 /** Same test as the CSS that stacks the result card into one column. */
 const PHONE_UPRIGHT = window.matchMedia("(max-width: 600px) and (orientation: portrait)");
+/** A phone on its side: fitting the whole card in 390 px would shrink the buttons below a fingertip. */
+const PHONE_SIDEWAYS = window.matchMedia("(max-height: 500px) and (pointer: coarse)");
 /** Scale the result card to fill the screen: readable on a booth TV, never cut off on a laptop. */
 function fitCard() {
   if (!resultCard || el("result").classList.contains("hidden")) return;
@@ -473,7 +475,7 @@ function fitCard() {
   resultCard.style.zoom = "";
   const w = resultCard.offsetWidth, h = resultCard.offsetHeight;
   if (!w || !h) return;
-  if (PHONE_UPRIGHT.matches) {
+  if (PHONE_UPRIGHT.matches || PHONE_SIDEWAYS.matches) {
     // one column that fits the width and scrolls; zoom (not a transform) so the scroll height is right
     resultCard.style.zoom = Math.min(1, (W * 0.96) / w).toFixed(3);
     return;
@@ -695,7 +697,19 @@ function pickTeam(i) {
 el("team-0").addEventListener("click", () => pickTeam(0));
 el("team-1").addEventListener("click", () => pickTeam(1));
 
-el("title").addEventListener("click", () => startRun(false));
+// Staff at a phone or tablet booth have no keyboard: holding the logo for 2 s opens the operator menu.
+const logo = /** @type {HTMLElement} */ (document.querySelector("#title .logo"));
+let logoHold = 0, logoHeld = false;
+logo.addEventListener("pointerdown", () => {
+  clearTimeout(logoHold);
+  logoHold = window.setTimeout(() => { logoHeld = true; openOperator(); }, 2000);
+});
+for (const type of ["pointerup", "pointercancel", "pointerleave"]) logo.addEventListener(type, () => clearTimeout(logoHold));
+logo.addEventListener("contextmenu", (ev) => ev.preventDefault());
+el("title").addEventListener("click", () => {
+  if (logoHeld) { logoHeld = false; return; } // the release after the hold is not a tap to start
+  startRun(false);
+});
 el("start-btn").addEventListener("click", (ev) => { ev.stopPropagation(); startRun(false); });
 el("save-btn").addEventListener("click", () => saveScore(initials.map((i) => ALPHABET[i]).join("")));
 el("skip-btn").addEventListener("click", () => setMode("title"));
@@ -747,6 +761,7 @@ function openOperator() {
   lock.release(); // staff need a normal cursor in the menu
   refreshOperator();
   if (!op.open) op.showModal();
+  op.scrollTop = 0; // Close has the focus, but a short screen should open on the first group, not the last
 }
 /** The health line in the menu, coral when the booth needs a look (slow frames, full storage). */
 function showOpHealth() {
