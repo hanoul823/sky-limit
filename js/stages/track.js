@@ -54,6 +54,9 @@ export class TrackStage {
     /** The ship's drawn nose direction (radians), eased toward its course; NaN until the first frame. */
     this.heading = NaN;
     this.headingAt = -Infinity;
+    /** For the drawing only: how fast the ship flies (0..1) and how hard it rolls into a turn (-1..1). */
+    this.thrust = 0;
+    this.bank = 0;
   }
 
   /**
@@ -201,16 +204,24 @@ export class TrackStage {
     const dx = p1.x - p0.x, dy = p1.y - p0.y;
     const dt = now - this.headingAt;
     this.headingAt = now;
+    const ease = Math.min(1, Math.max(0, dt) / 110);
+    // radii per second over the 180 ms window: about 12 is a cruise, 30 a dash
+    this.thrust += (Math.min(1, Math.hypot(dx, dy) / 0.18 / (this.radius() * 25)) - this.thrust) * ease;
     if (Math.hypot(dx, dy) < this.radius() * 0.15) {
       if (Number.isNaN(this.heading)) this.heading = 0;
+      this.bank -= this.bank * ease;
       return;
     }
     const target = Math.atan2(dy, dx);
-    if (Number.isNaN(this.heading) || dt > 250) { this.heading = target; return; }
+    if (Number.isNaN(this.heading) || dt > 250) { this.heading = target; this.bank = 0; return; }
     let d = target - this.heading;
     while (d > Math.PI) d -= Math.PI * 2;
     while (d < -Math.PI) d += Math.PI * 2;
-    this.heading += d * Math.min(1, dt / 110);
+    this.heading += d * ease;
+    // roll with the turn rate: about 90 degrees a second rolls it a quarter of the way, and the
+    // sharpest turns (where it slows to swing round) stop at 70%
+    const rate = dt > 0 ? (d * ease) / (dt / 1000) : 0;
+    this.bank += (Math.max(-0.7, Math.min(0.7, rate / 6)) - this.bank) * ease * 0.5;
   }
 
   /**
@@ -222,17 +233,24 @@ export class TrackStage {
   render(g, _w, _h, now) {
     const a = this.pos(now);
     this.steer(now);
-    // short trail
+    // exhaust: a thin streak along the path it just flew, fading and thinning behind it,
+    // coral while you're off it and mint while you hold the lock
     g.save();
-    for (let i = 1; i <= 6; i++) {
-      const p = this.pos(now - i * 45);
-      g.fillStyle = `rgba(255,180,168,${0.22 - i * 0.03})`;
+    g.lineCap = "butt"; // round caps overlap and bead where the faded segments meet
+    const r = this.radius(), steps = 12;
+    let prev = a;
+    for (let i = 1; i <= steps; i++) {
+      const p = this.pos(now - i * 30), k = 1 - i / (steps + 1);
+      g.strokeStyle = this.locked ? `rgba(124,242,198,${0.5 * k})` : `rgba(255,180,168,${0.42 * k})`;
+      g.lineWidth = 1.5 + r * 0.24 * k;
       g.beginPath();
-      g.arc(p.x, p.y, this.radius() * (0.5 - i * 0.05), 0, Math.PI * 2);
-      g.fill();
+      g.moveTo(prev.x, prev.y);
+      g.lineTo(p.x, p.y);
+      g.stroke();
+      prev = p;
     }
     g.restore();
-    drawGlider(g, a.x, a.y, this.radius(), this.heading, this.locked);
+    drawGlider(g, a.x, a.y, r, this.heading, this.locked, { now, thrust: this.thrust, bank: this.bank });
     if (this.follow && this.onHand) {
       // above the lock reticle's top tick (1.5 radii plus 11 px) when the reticle sits on the ship
       drawCenteredText(g, `${this.follow.who}'S HAND`, a.x, a.y - this.radius() * 1.5 - 26, 16, "rgba(255,255,255,0.8)");

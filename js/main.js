@@ -754,7 +754,7 @@ function drawGhosts(now) {
     if (gh.kind === "enemy") drawEnemy(g, gh.x, gh.y, gh.r, 1 - age, now - gh.at);
     else if (gh.kind === "ally") drawAlly(g, gh.x, gh.y, gh.r, Math.sin((now - gh.at) / 70));
     else if (gh.kind === "drone") drawDrone(g, gh.x, gh.y, gh.r * 0.8, 0.6, 0.2, false, 0, false, false, now * 0.018 * MOTION.pace);
-    else drawGlider(g, gh.x + (MOTION.calm ? 0 : (age - 0.5) * 160), gh.y, gh.r * 0.9, 0, false);
+    else drawGlider(g, gh.x + (MOTION.calm ? 0 : (age - 0.5) * 160), gh.y, gh.r * 0.9, 0, false, { now, thrust: 0.5, bank: 0 });
     g.globalAlpha = 1;
   }
 }
@@ -848,8 +848,8 @@ function drawIntroLegend(C, cx, cy, now) {
     drawAlly(g, cx + dx, cy, 34, Math.sin(now / 70));
     labels = [["SHOOT", COLORS.coral], ["DON'T", COLORS.sky]];
   } else {
-    drawGlider(g, cx - dx, cy, 30, -0.3, false);
-    drawGlider(g, cx + dx, cy, 30, -0.3, true);
+    drawGlider(g, cx - dx, cy, 30, -0.3, false, { now, thrust: 0.4, bank: 0 });
+    drawGlider(g, cx + dx, cy, 30, -0.3, true, { now, thrust: 0.4, bank: 0 });
     labels = [["FOLLOW", "rgba(255,255,255,0.75)"], ["LOCK", COLORS.mint]];
   }
   // labels sit under the pictures with a clear gap above the hint line

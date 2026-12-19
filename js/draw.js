@@ -237,8 +237,9 @@ export function drawAlly(g, x, y, r, wave = 0) {
  * @param {number} r
  * @param {number} angle
  * @param {boolean} locked
+ * @param {Flight | null} [fly] how it is flying right now; leave out for a still picture
  */
-export function drawGlider(g, x, y, r, angle, locked) {
+export function drawGlider(g, x, y, r, angle, locked, fly = null) {
   g.save();
   g.translate(x, y);
   g.strokeStyle = locked ? COLORS.mint : "rgba(255,255,255,0.5)";
@@ -247,29 +248,41 @@ export function drawGlider(g, x, y, r, angle, locked) {
   g.arc(0, 0, r * 1.1, 0, Math.PI * 2);
   g.stroke();
   g.rotate(angle);
-  drawShip(g, r, locked);
+  drawShip(g, r, locked, fly);
   g.restore();
 }
+
+/**
+ * @typedef {{ now: number, thrust: number, bank: number }} Flight
+ * now: ms clock for the flame flicker and the wingtip blink; thrust: 0..1, how fast it is going;
+ * bank: -1..1, how hard it is turning (the wings narrow as it rolls into the turn).
+ */
 
 /**
  * The starship itself, nose along +x, in the caller's frame.
  * @param {CanvasRenderingContext2D} g
  * @param {number} r
  * @param {boolean} locked
+ * @param {Flight | null} [fly]
  */
-function drawShip(g, r, locked) {
+function drawShip(g, r, locked, fly = null) {
   const lit = locked ? COLORS.mint : COLORS.coral;
+  const now = fly ? fly.now : 0;
   g.save();
-  // engine flame out of the tail
-  const flame = g.createLinearGradient(-r * 0.5, 0, -r * 1.05, 0);
+  // rolling into a turn shows the wings edge-on, so they narrow
+  if (fly) g.scale(1, 1 - 0.38 * Math.min(1, Math.abs(fly.bank)));
+  // engine flame out of the tail: longer the faster it flies, and it flickers
+  const flicker = fly ? (Math.sin(now / 31) * 0.6 + Math.sin(now / 17) * 0.4) * 0.1 * MOTION.pace : 0;
+  const tail = r * ((fly ? 0.85 + 0.55 * fly.thrust : 1.05) + flicker);
+  const flame = g.createLinearGradient(-r * 0.5, 0, -tail, 0);
   flame.addColorStop(0, "#FFFFFF");
   flame.addColorStop(0.35, lit);
-  flame.addColorStop(1, "rgba(255,107,91,0)");
+  flame.addColorStop(1, locked ? "rgba(124,242,198,0)" : "rgba(255,107,91,0)");
   g.fillStyle = flame;
   g.beginPath();
   g.moveTo(-r * 0.48, -r * 0.15);
-  g.quadraticCurveTo(-r * 0.8, -r * 0.1, -r * 1.05, 0);
-  g.quadraticCurveTo(-r * 0.8, r * 0.1, -r * 0.48, r * 0.15);
+  g.quadraticCurveTo(-r * 0.75 - (tail - r) * 0.3, -r * 0.1, -tail, 0);
+  g.quadraticCurveTo(-r * 0.75 - (tail - r) * 0.3, r * 0.1, -r * 0.48, r * 0.15);
   g.closePath();
   g.fill();
   g.shadowColor = locked ? COLORS.mint : "rgba(255,255,255,0.8)";
@@ -313,13 +326,18 @@ function drawShip(g, r, locked) {
   g.beginPath();
   g.ellipse(r * 0.38, -r * 0.03, r * 0.13, r * 0.05, 0, 0, Math.PI * 2);
   g.fill();
-  // wingtip lights
+  // wingtip lights, blinking left then right like navigation strobes while it flies
   g.fillStyle = lit;
   for (const sy of [-1, 1]) {
+    const on = !fly || ((now / 700 + (sy > 0 ? 0.5 : 0)) % 1) < 0.22;
+    g.globalAlpha = on ? 1 : 0.3;
+    if (on && fly) { g.shadowColor = lit; g.shadowBlur = 10; }
     g.beginPath();
-    g.arc(-r * 0.55, sy * r * 0.8, r * 0.07, 0, Math.PI * 2);
+    g.arc(-r * 0.55, sy * r * 0.8, r * (on && fly ? 0.09 : 0.07), 0, Math.PI * 2);
     g.fill();
+    g.shadowBlur = 0;
   }
+  g.globalAlpha = 1;
   g.restore();
 }
 
