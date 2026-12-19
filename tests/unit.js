@@ -398,10 +398,12 @@ tests.push(
     ok(!url.split("#")[0].includes("ZEN"), "data must stay after # (not sent to the server)");
     const back = parseCard(url.split("#")[1]);
     ok(back !== null, "parse");
-    eq(JSON.stringify(back), JSON.stringify({ initials: "ZEN", total: 2657, scores: [812, 904, 941], statPct: [70, 85, 99], place: 3, of: 41, tip: null, moment: null, pro: "", day: "2027-01-05", team: null }));
+    eq(JSON.stringify(back), JSON.stringify({ initials: "ZEN", total: 2657, scores: [812, 904, 941], statPct: [70, 85, 99], place: 3, of: 41, tip: null, moment: null, pro: "", day: "2027-01-05", team: null, touch: false }));
     const withTeam = parseCard(cardUrl("https://x.test/card.html", { ...d, team: { i: 1, name: "STORM" } }).split("#")[1]);
     eq(JSON.stringify(withTeam?.team), JSON.stringify({ i: 1, name: "STORM" }), "the picked side rides in the link");
     eq(parseCard(url.split("#")[1] + "&k=2X")?.team, null, "only team 0 or 1");
+    eq(back?.touch, false, "a mouse run carries no touch mark");
+    eq(parseCard(cardUrl("https://x.test/card.html", { ...d, touch: true }).split("#")[1])?.touch, true, "a finger run is marked TOUCH on its card");
     eq(parseCard(url.split("#")[1] + "&k=0%3Cb%3E")?.team, null, "no markup in a team name");
     eq(parseCard("#i=AAA&t=99999&s=1-2-3&q=1-2-3&r=1&n=1&d=20270105"), null);
     eq(parseCard("#i=AAA&t=10&s=1-2-3&q=1-2-3&r=5&n=4&d=20270105"), null, "place cannot exceed player count");

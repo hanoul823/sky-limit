@@ -5,9 +5,10 @@
  *
  * @typedef {{ id: string, initials: string, total: number, reactionMs: number,
  *   accuracy: number, trackRatio: number, rank: string, ts: number, day: string, scores?: number[],
- *   pro?: boolean, team?: number, hard?: boolean, daily?: boolean }} Entry
+ *   pro?: boolean, team?: number, hard?: boolean, daily?: boolean, touch?: boolean }} Entry
  * @typedef {{ hard: boolean, daily: boolean }} RunSettings
  * pro: played by the guest pro in Beat the Pro mode. team: 0 or 1 in a team battle.
+ * touch: played by finger, which is easier than a mouse: marked TOUCH wherever the score is shown.
  * @typedef {{ getItem(k: string): string | null, setItem(k: string, v: string): void, removeItem(k: string): void }} KV
  */
 

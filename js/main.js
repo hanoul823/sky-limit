@@ -114,7 +114,7 @@ let ghost = null;
 let recorder = new GhostRecorder();
 /** @type {number[]} track path of the run that just finished */
 let lastRecording = [];
-let lastCourse = { seed: 0, daily: false, hard: false, trackWidth: 1280, trackHeight: 800, trackDurationMs: 25000 };
+let lastCourse = { seed: 0, daily: false, hard: false, touch: false, trackWidth: 1280, trackHeight: 800, trackDurationMs: 25000 };
 let ghostTrack = { on: 0, total: 0 };
 let lastLiveAt = 0;
 let lastHudBest = "";
@@ -262,6 +262,8 @@ function boardTags(e) {
   /** @type {HTMLElement[]} */
   const tags = [];
   if (e.pro) tags.push(Object.assign(document.createElement("span"), { className: "tag", textContent: "PRO" }));
+  // a finger taps the target directly, which is easier than moving a mouse to it
+  if (e.touch) tags.push(Object.assign(document.createElement("span"), { className: "tag touch", textContent: "TOUCH" }));
   if (e.team === 0 || e.team === 1) {
     tags.push(Object.assign(document.createElement("span"), { className: `dot t${e.team}`, title: eventCfg.teams[e.team] }));
   }
@@ -373,7 +375,7 @@ function finishRun() {
   lastSummary = sum;
   lastRecording = recorder.track;
   lastCourse = {
-    seed: session.seed, daily: session.daily, hard: session.hard,
+    seed: session.seed, daily: session.daily, hard: session.hard, touch: session.touch,
     trackWidth: W, trackHeight: H, trackDurationMs: session.durations.track ?? 25000,
   };
   bus.post({ type: "live-end", gameId, demo: !!bot, total: sum.total, rank: sum.rank });
@@ -405,6 +407,7 @@ function showResult(sum, isDemo) {
   el("res-coach-t").textContent = forFinger(tipText(lastProfile.tip));
   demoResult = isDemo;
   el("res-rank").textContent = sum.rank;
+  el("res-touch").classList.toggle("hidden", !lastCourse.touch || isDemo);
   el("res-total").textContent = "0";
   el("res-next").textContent = nextRankText(sum.total);
   el("res-type").textContent = type.name;
@@ -565,7 +568,7 @@ function saveScore(raw) {
     initials: publicInitials(raw), total: s.total, rank: s.rank, scores: s.scores,
     reactionMs: s.reactionMs, accuracy: s.accuracy, trackRatio: s.trackRatio,
     ...runSettings,
-    ...(wasPro ? { pro: true } : {}), ...team,
+    ...(wasPro ? { pro: true } : {}), ...team, ...(lastCourse.touch ? { touch: true } : {}),
   });
   const beatPro = !wasPro && !!proBefore && s.total > proBefore.pro.total;
   const place = board.placeToday(entry.id, runSettings);
@@ -623,7 +626,7 @@ function drawCardQR(entry, place, of) {
     const url = cardUrl(cardBase(), {
       initials: entry.initials, total: entry.total, scores: /** @type {number[]} */ (entry.scores),
       place, of, statPct: lastProfile.statPct, day: dayOf(entry.ts), tip: lastProfile.tip,
-      moment: lastProfile.moment, pro: lastProfile.pro,
+      moment: lastProfile.moment, pro: lastProfile.pro, touch: !!entry.touch,
       team: entry.team === 0 || entry.team === 1 ? { i: entry.team, name: eventCfg.teams[entry.team] } : null,
     });
     const qr = encodeQR(url, "M");

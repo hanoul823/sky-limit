@@ -95,7 +95,7 @@ export function placeAmong(total, others) {
  * @param {string} base public URL of card.html
  * @param {{ initials: string, total: number, scores: number[], place: number, of: number, statPct: number[], day: string,
  *   tip?: { code: string, n: number } | null, moment?: import("./moment.js").Moment | null, pro?: string,
- *   team?: { i: number, name: string } | null }} d
+ *   team?: { i: number, name: string } | null, touch?: boolean }} d
  */
 export function cardUrl(base, d) {
   const p = new URLSearchParams({
@@ -113,6 +113,7 @@ export function cardUrl(base, d) {
     p.set("p", d.pro);
   }
   if (d.team) p.set("k", `${d.team.i}${d.team.name}`);
+  if (d.touch) p.set("x", "t"); // played by finger
   return `${base}#${p.toString()}`;
 }
 
@@ -141,6 +142,7 @@ export function parseCard(hash) {
     moment: parseMoment(p.get("m")), pro: (p.get("p") || "").toUpperCase().replace(/[^A-Z0-9?-]/g, "").slice(0, 3),
     day: `${dayRaw.slice(0, 4)}-${dayRaw.slice(4, 6)}-${dayRaw.slice(6, 8)}`,
     team: parseTeam(p.get("k")),
+    touch: p.get("x") === "t",
   };
 }
 

@@ -103,6 +103,19 @@
         g.stroke();
         text(label, bx + bw / 2, by + bh / 2 + 1, 28, color, 700);
       }
+      // played by finger: easier than a mouse, so the card says so in the other top corner
+      if (d.touch) {
+        g.font = `700 28px ${DISPLAY}`;
+        const bw = g.measureText("TOUCH").width + 44, bx = 40, by = 36, bh = 52;
+        g.fillStyle = "rgba(142,197,255,0.12)";
+        g.strokeStyle = COLORS.sky;
+        g.lineWidth = 3;
+        g.beginPath();
+        g.roundRect(bx, by, bw, bh, 26);
+        g.fill();
+        g.stroke();
+        text("TOUCH", bx + bw / 2, by + bh / 2 + 1, 28, COLORS.sky, 700);
+      }
       text("SKY", W / 2 - 4, 110, 84, COLORS.white, 900, "right");
       text("LIMIT", W / 2 + 22, 110, 84, COLORS.coral, 900, "left");
       text("REFLEX LAB · SKILL CARD", W / 2, 180, 30, COLORS.sky, 700);
@@ -145,7 +158,9 @@
       // A moment the fan beat the pro is worth more on a shared card than a coaching tip.
       // the whole sentence names what was won, so a fan who lost overall doesn't read as the winner
       const vsPro = d.moment && d.pro ? momentText(d.moment, proName(d.pro)) : "";
-      const tip = vsPro || (tipText(d.tip) ? `COACH: ${tipText(d.tip)}` : "");
+      // a touch run's coach says tap, as it did on the phone's result screen
+      const coach = d.touch ? tipText(d.tip).replace(/\bClick/g, "Tap").replace(/\bclick\b/g, "tap") : tipText(d.tip);
+      const tip = vsPro || (coach ? `COACH: ${coach}` : "");
       if (tip) {
         // Two lines at a readable size: break at the word closest to the middle.
         const words = tip.split(" ");
@@ -180,7 +195,7 @@
       const share = /** @type {HTMLButtonElement} */ (document.getElementById("share"));
       // the challenge that travels with the card: the score, the rank, and where to play
       const game = new URL("./", location.href).href;
-      const brag = `I scored ${data.total} (${rankFor(data.total).name}) in SKY LIMIT. Can you beat it?`;
+      const brag = `I scored ${data.total} (${rankFor(data.total).name}) in SKY LIMIT${data.touch ? " on a touch screen" : ""}. Can you beat it?`;
       /** @type {Blob | null} */
       let png = null;
       canvas.toBlob((b) => { png = b; }, "image/png");
