@@ -191,7 +191,8 @@ export class FlickStage {
   pointerMove(_x, _y) {}
 
   hud() {
-    return this.streak >= 3 ? `${this.hits} hits · x${this.streak}` : `${this.hits} hits`;
+    // "in a row", not "x9": the streak is not a score multiplier and should not look like one
+    return this.streak >= 3 ? `${this.hits} hits · ${this.streak} in a row` : `${this.hits} hits`;
   }
 
   result() {

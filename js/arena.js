@@ -228,7 +228,8 @@ export function drawRange(g, w, h, floorY) {
     g.shadowBlur = 0;
     // paper target between this lamp and the next
     if (x + w / 16 < w) {
-      const tx = x + w / 16, ty = wallTop + (wallBottom - wallTop) * 0.5, tr = (wallBottom - wallTop) * 0.2;
+      const tx = x + w / 16, ty = wallTop + (wallBottom - wallTop) * 0.5, tr = Math.min((wallBottom - wallTop) * 0.2, w * 0.05);
+      // (capped by the width too, so on a tall narrow screen the targets don't run into each other)
       g.strokeStyle = "rgba(142,197,255,0.09)";
       g.lineWidth = 2;
       for (const k of [1, 0.62, 0.25]) {
