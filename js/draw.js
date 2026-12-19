@@ -787,8 +787,9 @@ export function drawStageIcon(g, stage, x, y, r) {
  * @param {number} x
  * @param {number} y
  * @param {string} who initials
+ * @param {boolean} [labelLeft] put the initials on the left (the ring is near the right edge)
  */
-export function drawGhostCrosshair(g, x, y, who) {
+export function drawGhostCrosshair(g, x, y, who, labelLeft = false) {
   g.save();
   g.globalAlpha = 0.7;
   g.strokeStyle = COLORS.sky;
@@ -800,8 +801,8 @@ export function drawGhostCrosshair(g, x, y, who) {
   g.setLineDash([]);
   g.fillStyle = COLORS.sky;
   g.font = `700 15px ${DISPLAY}`;
-  g.textAlign = "left";
+  g.textAlign = labelLeft ? "right" : "left";
   g.textBaseline = "middle";
-  g.fillText(who, x + 19, y - 15);
+  g.fillText(who, labelLeft ? x - 19 : x + 19, y - 15);
   g.restore();
 }

@@ -40,7 +40,8 @@
     #latest .dot { width: 0.55em; height: 0.55em; border-radius: 50%; background: var(--coral); flex: none; }
     #latest .dot.t1 { background: var(--sky); }
     #latest .ago { margin-left: auto; font-size: 0.85em; opacity: 0.8; }
-    @media (max-height: 820px) { #latest li:nth-child(n+2) { display: none; } }
+    /* a full top 10 plus three recent runs needs about 950px; shorter screens keep only the newest */
+    @media (max-height: 940px) { #latest li:nth-child(n+2) { display: none; } }
     .live .invite { margin-top: 6px; font-size: clamp(16px, 2.2vh, 22px); color: var(--muted); }
     .live .invite b { color: var(--white); font-weight: 700; }
     .live:not(.idle) .invite { display: none; }
@@ -89,10 +90,17 @@
     .replaying .wrap { max-width: 1720px; }
     .replaying .grid { grid-template-columns: minmax(390px, 1fr) minmax(0, 1.5fr) minmax(310px, 0.85fr); gap: 24px; }
     .replaying .grid h2 { letter-spacing: 0.06em; white-space: nowrap; }
+    /* A short screen (1366x768): a lower replay keeps the bottom panels on the screen. */
+    @media (max-height: 800px) { #highlight canvas { height: 38vh; } .panel.event { margin-top: 10px; } }
+    /* A narrow or upright screen has room for two columns: the replay takes the side column's place,
+       and the two swap every loop so the pro and team panels still come round. */
     @media (max-width: 1240px) {
       .replaying .wrap { max-width: 1100px; }
-      .replaying .grid { grid-template-columns: 1.6fr 1fr; }
-      #highlight { grid-column: 1 / -1; order: 1; }
+      .replaying .grid { grid-template-columns: 1.4fr 1fr; }
+      .replaying:not(.side-turn) .grid > div:last-child { display: none; }
+      .replaying.side-turn #highlight { display: none; }
+      #highlight canvas { height: auto; aspect-ratio: 4 / 3; }
+      #highlight-caption { font-size: 20px; }
     }
     .fs-hint { position: fixed; right: 16px; bottom: 12px; font-size: 14px; color: var(--muted); }
   </style>
@@ -169,6 +177,7 @@
     const motionQuery = query.get("motion") === "low";
     const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
     let remoteCalm = false;
+    const narrowScreen = matchMedia("(max-width: 1240px)");
     const reducedMotion = () => motionQuery || motionPreference.matches || remoteCalm;
 
     function fill(ol, list, highlightId) {
@@ -265,7 +274,7 @@
       highlightChecked = false;
       if (chase) return; // the live track view is using the panel
       el("highlight").classList.add("hidden");
-      document.body.classList.remove("replaying");
+      document.body.classList.remove("replaying", "side-turn");
     }
 
     // Live track view: while someone plays the track stage, the panel mirrors it at 20 Hz.
@@ -414,7 +423,12 @@
       const duration = highlightStage.duration;
       // Zoom to the part of the play area the glider uses, so it reads from across the booth.
       const scale = Math.min(canvas.width / (width * 0.72 + 140), canvas.height / ((height - 100) * 0.68 + 140));
-      const elapsed = reducedMotion() ? duration * 0.5 : (now - highlightStartedAt) % duration;
+      // Reduced motion plays it at half speed over a still sky, as the game does, rather than a frozen frame:
+      // a booth PC with Windows animations off would otherwise show a still picture all day.
+      const calm = reducedMotion();
+      const played = (now - highlightStartedAt) * (calm ? 0.5 : 1);
+      const elapsed = played % duration;
+      document.body.classList.toggle("side-turn", narrowScreen.matches && Math.floor(played / duration) % 2 === 1);
       const stageTime = Math.min(duration, elapsed);
       const firstMs = highlightGhost.track[0];
       const lastMs = highlightGhost.track[highlightGhost.track.length - 3];
@@ -422,7 +436,7 @@
       const left = canvas.width / 2 - (width / 2) * scale;
       const top = canvas.height / 2 - ((height + 100) / 2) * scale;
       g.setTransform(1, 0, 0, 1, 0, 0);
-      highlightSky.render(g, canvas.width, canvas.height, reducedMotion() ? 0 : now);
+      highlightSky.render(g, canvas.width, canvas.height, calm ? 0 : now);
       g.save();
       g.translate(left, top);
       g.scale(scale, scale);
@@ -442,11 +456,11 @@
         g.save();
         g.translate(left + p.x * scale, top + p.y * scale);
         g.scale(1.5 * dpr, 1.5 * dpr);
-        drawGhostCrosshair(g, 0, 0, highlightGhost.initials);
+        // near the right edge the initials go on the left of the ring, so they are never cut off
+        drawGhostCrosshair(g, 0, 0, highlightGhost.initials, left + p.x * scale > canvas.width - 110 * dpr);
         g.restore();
       }
-      if (!reducedMotion()) highlightFrame = requestAnimationFrame(drawHighlight);
-      else highlightFrame = 0;
+      highlightFrame = requestAnimationFrame(drawHighlight);
     }
     function refreshHighlightMotion() {
       if (highlightGhost) {

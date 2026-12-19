@@ -1086,7 +1086,7 @@ function raceGhost(now, dt) {
     const t = now - st.start;
     const p = ghostPos(ghost.track, t, W, H);
     if (p) {
-      drawGhostCrosshair(g, p.x, p.y, who);
+      drawGhostCrosshair(g, p.x, p.y, who, p.x > W - 80);
       if (t > st.grace) {
         const glider = st.pos(now);
         ghostTrack.total += dt;
