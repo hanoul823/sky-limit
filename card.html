@@ -37,6 +37,7 @@
     import { rankFor } from "./js/scoring.js";
     import { drawRadar, drawStageIcon, COLORS, FONT, DISPLAY } from "./js/draw.js";
     import { Sky } from "./js/sky.js";
+    import { cardBase } from "./js/config.js";
 
     const data = parseCard(location.hash);
     const canvas = document.getElementById("card");
@@ -128,8 +129,9 @@
         text(lines[0], W / 2, 1240, size, COLORS.coralSoft, 600);
         text(lines[1], W / 2, 1240 + size * 1.25, size, COLORS.coralSoft, 600);
       }
-      // where to play, for whoever sees the card shared: this page's own address minus the file name
-      const home = `${location.host}${location.pathname.replace(/\/card\.html$/, "")}`;
+      // where to play, for whoever sees the card shared: the public address the booth's QR codes use
+      // (this page's own on https, the published one when it is opened from a local booth server)
+      const home = cardBase().replace(/^https?:\/\//, "").replace(/\/card\.html.*$/, "");
       text(home ? `${d.day}  ·  ${home}` : d.day, W / 2, 1322, 24, "rgba(255,255,255,0.5)", 600);
     }
 
