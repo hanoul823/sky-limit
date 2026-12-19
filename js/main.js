@@ -10,7 +10,7 @@ import { Music } from "./music.js";
 import { Fx } from "./fx.js";
 import { Bot } from "./bot.js";
 import { mulberry32, range } from "./rng.js";
-import { AIM, COLORS, GOLD, MOTION, drawCenteredText, drawCrosshair, drawLockReticle, drawStageIcon, drawEnemy, drawAlly, drawDrone, drawGlider, drawRadar, drawGhostCrosshair } from "./draw.js";
+import { AIM, COLORS, GOLD, MOTION, DISPLAY, drawCenteredText, drawCrosshair, drawLockReticle, drawStageIcon, drawEnemy, drawAlly, drawDrone, drawGlider, drawRadar, drawGhostCrosshair } from "./draw.js";
 import { playerType, statTopPct, statText, crowdAverage, paceRank, cardUrl, placeAmong, placeText } from "./profile.js";
 import { applyMovement, pointerLock } from "./input.js";
 import { setupOffline } from "./offline.js";
@@ -142,6 +142,7 @@ function resize() {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (session) session.resize(W, H);
   fitCard();
+  fitTitle();
 }
 window.addEventListener("resize", resize);
 resize();
@@ -237,6 +238,7 @@ function renderTitleBoard() {
     return chip;
   }));
   box.classList.toggle("hidden", chips.length === 0);
+  fitTitle();
 }
 
 // ---------- run lifecycle ----------
@@ -404,6 +406,22 @@ function finishCountUp() {
   if (!lastSummary) return;
   el("res-total").textContent = String(lastSummary.total);
   drawResultRadar(1);
+}
+
+/** Shrink the title screen on a short window (a laptop browser, a phone on its side) instead of cutting off the logo. */
+function fitTitle() {
+  const t = el("title");
+  if (t.classList.contains("hidden")) return;
+  const parts = /** @type {HTMLElement[]} */ ([...t.children]);
+  for (const c of parts) c.style.zoom = "";
+  let top = Infinity, bottom = -Infinity;
+  for (const c of parts) {
+    const r = c.getBoundingClientRect();
+    top = Math.min(top, r.top);
+    bottom = Math.max(bottom, r.bottom);
+  }
+  const s = Math.min(1, (H * 0.94) / (bottom - top));
+  if (s < 1) for (const c of parts) c.style.zoom = s.toFixed(3);
 }
 
 /** Scale the result card to fill the screen: readable on a booth TV, never cut off on a laptop. */
@@ -789,8 +807,11 @@ function drawIntro(s, now) {
   const ease = 1 - Math.pow(1 - slide, 3);
   g.fillStyle = "rgba(11,20,40,0.45)";
   g.fillRect(0, 0, W, H);
+  // The whole card shrinks on a small or short window (a laptop browser, a phone on its side) and
+  // never starts above the HUD and its banner, which end about 120 px down.
+  const k = Math.max(0.45, Math.min(1, W / 1150, (H - 134) / 440));
+  const top = Math.max(126, H / 2 - 190 * k), bandH = 250 * k;
   // a band across the screen that slides in, with coral rules top and bottom
-  const top = H / 2 - 190, bandH = 250;
   g.save();
   g.translate((1 - ease) * -W, 0);
   const band = g.createLinearGradient(0, 0, W, 0);
@@ -807,29 +828,32 @@ function drawIntro(s, now) {
   g.save();
   g.translate((1 - ease) * W * 0.15, 0);
   g.globalAlpha = ease;
-  drawCenteredText(g, `STAGE ${s.index + 1} OF ${STAGES.length}`, W / 2, top + 42, 26, COLORS.sky);
-  drawCenteredText(g, C.title, W / 2, top + 118, 104, COLORS.white);
+  drawCenteredText(g, `STAGE ${s.index + 1} OF ${STAGES.length}`, W / 2, top + 42 * k, 26 * k, COLORS.sky);
+  drawCenteredText(g, C.title, W / 2, top + 118 * k, 104 * k, COLORS.white);
   const hint = C === TrackStage && s.follow ? `The starship flies ${s.follow.who}'s line. Shadow their hand.` : C.hint;
-  drawCenteredText(g, hint, W / 2, top + 200, 30, "rgba(255,255,255,0.85)");
-  drawIntroLegend(C, W / 2, top + 102, now);
+  // the hint is the one long line: keep it inside the coral rules, smaller if it has to be
+  g.font = `700 ${30 * k}px ${DISPLAY}`;
+  const hintSize = 30 * k * Math.min(1, (W * 0.64) / g.measureText(hint).width);
+  drawCenteredText(g, hint, W / 2, top + 200 * k, hintSize, "rgba(255,255,255,0.85)");
+  drawIntroLegend(C, W / 2, top + 102 * k, now, k);
   g.restore();
   // countdown inside a ring that empties
   const step = INTRO_MS / 3;
   const sec = Math.ceil(left / step);
-  const cy = top + bandH + 80;
+  const cy = top + bandH + 80 * k;
   g.save();
   g.strokeStyle = "rgba(255,255,255,0.15)";
-  g.lineWidth = 6;
+  g.lineWidth = 6 * k;
   g.beginPath();
-  g.arc(W / 2, cy, 46, 0, Math.PI * 2);
+  g.arc(W / 2, cy, 46 * k, 0, Math.PI * 2);
   g.stroke();
   g.strokeStyle = COLORS.coral;
   g.lineCap = "round";
   g.beginPath();
-  g.arc(W / 2, cy, 46, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ((left % step) / step || 1));
+  g.arc(W / 2, cy, 46 * k, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ((left % step) / step || 1));
   g.stroke();
   g.restore();
-  drawCenteredText(g, String(Math.max(1, sec)), W / 2, cy + 2, 52, COLORS.white);
+  drawCenteredText(g, String(Math.max(1, sec)), W / 2, cy + 2 * k, 52 * k, COLORS.white);
   if (sec !== lastIntroSecond && sec > 0) {
     lastIntroSecond = sec;
     if (!bot) sfx.tick();
@@ -839,7 +863,7 @@ function drawIntro(s, now) {
   const pace = paceRank(done, today.totals, STAGES.length);
   if (pace) {
     const tail = today.totals.length ? ` · ON PACE FOR #${pace.rank} TODAY` : "";
-    drawCenteredText(g, `RUNNING TOTAL ${done.reduce((a, b) => a + b, 0)}${tail}`, W / 2, cy + 90, 26, COLORS.mint);
+    drawCenteredText(g, `RUNNING TOTAL ${done.reduce((a, b) => a + b, 0)}${tail}`, W / 2, cy + 90 * k, 26 * k, COLORS.mint);
   }
 }
 
@@ -851,27 +875,28 @@ function drawIntro(s, now) {
  * @param {number} cx
  * @param {number} cy
  * @param {number} now
+ * @param {number} k size, 1 on a full-size screen
  */
-function drawIntroLegend(C, cx, cy, now) {
+function drawIntroLegend(C, cx, cy, now, k) {
   const dx = Math.min(360, W * 0.3);
   const spin = now * 0.018 * MOTION.pace;
   /** @type {[string, string][]} */
   let labels;
   if (C === LastHitStage) {
-    drawDrone(g, cx - dx, cy, 30, 0.6, 0.2, false, 0, false, false, spin);
-    drawDrone(g, cx + dx, cy, 28, 0.15, 0.2, true, 0, false, false, spin * 1.6);
+    drawDrone(g, cx - dx, cy, 30 * k, 0.6, 0.2, false, 0, false, false, spin);
+    drawDrone(g, cx + dx, cy, 28 * k, 0.15, 0.2, true, 0, false, false, spin * 1.6);
     labels = [["WAIT", "rgba(255,255,255,0.75)"], ["HIT", GOLD]];
   } else if (C === FlickStage) {
-    drawEnemy(g, cx - dx, cy, 34, 0, now, pointer);
-    drawAlly(g, cx + dx, cy, 34, Math.sin(now / 70));
+    drawEnemy(g, cx - dx, cy, 34 * k, 0, now, pointer);
+    drawAlly(g, cx + dx, cy, 34 * k, Math.sin(now / 70));
     labels = [["SHOOT", COLORS.coral], ["DON'T", COLORS.sky]];
   } else {
-    drawGlider(g, cx - dx, cy, 30, -0.3, false, { now, thrust: 0.4, bank: 0 });
-    drawGlider(g, cx + dx, cy, 30, -0.3, true, { now, thrust: 0.4, bank: 0 });
+    drawGlider(g, cx - dx, cy, 30 * k, -0.3, false, { now, thrust: 0.4, bank: 0 });
+    drawGlider(g, cx + dx, cy, 30 * k, -0.3, true, { now, thrust: 0.4, bank: 0 });
     labels = [["FOLLOW", "rgba(255,255,255,0.75)"], ["LOCK", COLORS.mint]];
   }
   // labels sit under the pictures with a clear gap above the hint line
-  labels.forEach(([t, color], i) => drawCenteredText(g, t, cx + (i ? dx : -dx), cy + 52, 20, color));
+  labels.forEach(([t, color], i) => drawCenteredText(g, t, cx + (i ? dx : -dx), cy + 52 * k, 20 * k, color));
 }
 
 function updateHud() {
