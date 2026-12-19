@@ -197,7 +197,7 @@ function fillBoard(ol, list, meId, me = null) {
     if (e.id === meId) li.classList.add("me");
     const ini = document.createElement("span");
     ini.className = "ini";
-    ini.textContent = e.initials;
+    ini.append(e.initials, ...boardTags(e));
     const pts = document.createElement("span");
     pts.className = "pts";
     pts.textContent = String(e.total);
@@ -208,11 +208,28 @@ function fillBoard(ol, list, meId, me = null) {
     const li = document.createElement("li");
     li.className = "me below";
     li.style.setProperty("counter-set", `n ${me.place}`);
-    const ini = Object.assign(document.createElement("span"), { className: "ini", textContent: me.entry.initials });
+    const ini = Object.assign(document.createElement("span"), { className: "ini" });
+    ini.append(me.entry.initials, ...boardTags(me.entry));
     const pts = Object.assign(document.createElement("span"), { className: "pts", textContent: String(me.entry.total) });
     li.append(ini, pts);
     ol.appendChild(li);
   }
+}
+
+/**
+ * Marks after a name on the board: PRO for the guest pro's run, a dot in the team's color for a fan
+ * who picked a side.
+ * @param {import("./leaderboard.js").Entry} e
+ * @returns {HTMLElement[]}
+ */
+function boardTags(e) {
+  /** @type {HTMLElement[]} */
+  const tags = [];
+  if (e.pro) tags.push(Object.assign(document.createElement("span"), { className: "tag", textContent: "PRO" }));
+  if (e.team === 0 || e.team === 1) {
+    tags.push(Object.assign(document.createElement("span"), { className: `dot t${e.team}`, title: eventCfg.teams[e.team] }));
+  }
+  return tags;
 }
 
 function renderTitleBoard() {
@@ -853,10 +870,16 @@ function drawIntro(s, now) {
   g.arc(W / 2, cy, 46 * k, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ((left % step) / step || 1));
   g.stroke();
   g.restore();
-  drawCenteredText(g, String(Math.max(1, sec)), W / 2, cy + 2 * k, 52 * k, COLORS.white);
+  // 3, 2, then GO! in coral that pops in, so the start of play is a moment you see coming
+  if (sec <= 1) {
+    const pop = Math.min(1, (step - left) / 160);
+    drawCenteredText(g, "GO!", W / 2, cy + 2 * k, 40 * k * (0.7 + 0.3 * pop), COLORS.coral);
+  } else {
+    drawCenteredText(g, String(sec), W / 2, cy + 2 * k, 52 * k, COLORS.white);
+  }
   if (sec !== lastIntroSecond && sec > 0) {
     lastIntroSecond = sec;
-    if (!bot) sfx.tick();
+    if (bot) { /* the demo plays silent */ } else if (sec <= 1) sfx.go(); else sfx.tick();
   }
   // C: running total and where that pace would land today
   const done = s.results.map((r) => r.score);
@@ -883,8 +906,9 @@ function drawIntroLegend(C, cx, cy, now, k) {
   /** @type {[string, string][]} */
   let labels;
   if (C === LastHitStage) {
-    drawDrone(g, cx - dx, cy, 30 * k, 0.6, 0.2, false, 0, false, false, spin);
-    drawDrone(g, cx + dx, cy, 28 * k, 0.15, 0.2, true, 0, false, false, spin * 1.6);
+    // the bars are the rule, so they are drawn bigger than in play: long and white, then short and gold
+    drawDrone(g, cx - dx, cy + 6 * k, 30 * k, 0.75, 0.25, false, 0, false, false, spin, 1.5);
+    drawDrone(g, cx + dx, cy + 6 * k, 30 * k, 0.22, 0.25, true, 1, false, false, spin * 1.6, 1.5);
     labels = [["WAIT", "rgba(255,255,255,0.75)"], ["HIT", GOLD]];
   } else if (C === FlickStage) {
     drawEnemy(g, cx - dx, cy, 34 * k, 0, now, pointer);
@@ -1049,7 +1073,18 @@ async function openBoard(auto = false) {
   if (!w) el("op-stats").textContent = "The browser blocked the leaderboard window. Allow pop-ups for this page, then try again.";
 }
 
-// The stage pictures on the result tiles: a drone, a monster, a starship.
+// On a touch screen (someone who opened the game from a phone card) say tap, and that a mouse plays best.
+if (window.matchMedia("(pointer: coarse)").matches) {
+  el("start-btn").textContent = "Tap to start";
+  el("pill-input").textContent = "Best with a mouse";
+}
+
+// The stage pictures on the title pills and the result tiles: a drone, a monster, a starship.
+document.querySelectorAll(".pill-icon").forEach((c, i) => {
+  const cv = /** @type {HTMLCanvasElement} */ (c);
+  const ig = cv.getContext("2d");
+  if (ig) drawStageIcon(ig, i, 22, 22, 17);
+});
 document.querySelectorAll(".tile-icon").forEach((c, i) => {
   const cv = /** @type {HTMLCanvasElement} */ (c);
   const ig = cv.getContext("2d");

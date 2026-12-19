@@ -355,8 +355,9 @@ function drawShip(g, r, locked, fly = null) {
  * @param {boolean} early just clicked too early
  * @param {boolean} lost taken by the lane
  * @param {number} [spin] propeller angle in radians
+ * @param {number} [barScale] health bar thickness, larger in the stage intro's pictures
  */
-export function drawDrone(g, x, y, r, hp, notch, open, left, early, lost, spin = 0) {
+export function drawDrone(g, x, y, r, hp, notch, open, left, early, lost, spin = 0, barScale = 1) {
   g.save();
   g.translate(x, y);
   // dark backing so the drone and its bar read the same over clouds and open sky
@@ -382,9 +383,12 @@ export function drawDrone(g, x, y, r, hp, notch, open, left, early, lost, spin =
     g.shadowBlur = 0;
   }
   // health bar
-  const bw = r * 2.2, bh = Math.max(9, r * 0.28), by = -r * 1.55;
+  const bw = r * 2.2, bh = Math.max(9, r * 0.28) * barScale, by = -r * 1.55 - (barScale - 1) * bh * 0.5;
   g.fillStyle = "rgba(11,20,40,0.85)";
   g.fillRect(-bw / 2 - 2, by - 2, bw + 4, bh + 4);
+  // the empty part of the bar shows faintly, so a short bar reads as health that is almost gone
+  g.fillStyle = "rgba(255,255,255,0.14)";
+  g.fillRect(-bw / 2, by, bw, bh);
   g.fillStyle = open ? GOLD : early ? COLORS.coral : COLORS.white;
   g.fillRect(-bw / 2, by, bw * Math.max(0, Math.min(1, hp)), bh);
   g.fillStyle = "rgba(11,20,40,0.9)";
