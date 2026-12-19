@@ -65,6 +65,9 @@ export class LastHitStage {
     this.lastText = "";
     this.lastLabel = "";
     this.lastAt = -Infinity;
+    /** Where the last hit drone was, so its time floats up from it. */
+    this.lastX = 0;
+    this.lastY = 0;
     this.lastNow = o.now;
     this.done = false;
   }
@@ -214,6 +217,9 @@ export class LastHitStage {
     this.lastText = `${Math.round(ms)} ms`;
     this.lastLabel = lastHitLabel(ms);
     this.lastAt = now;
+    const hit = this.pos(best);
+    this.lastX = hit.x;
+    this.lastY = hit.y;
     return "hit";
   }
 
@@ -275,13 +281,22 @@ export class LastHitStage {
         LAST_HIT_DAMAGE / 100, open, left, now - d.earlyAt < 260, lost, d.rot);
       g.restore();
     }
+    // The hit's time rises from the drone you broke. It used to sit at a fixed spot over the tower,
+    // where it covered the beacon and read as part of the tower.
     if (now - this.lastAt < 650) {
+      const k = (now - this.lastAt) / 650;
+      const text = `${this.lastText}  ${this.lastLabel}`;
       g.save();
-      g.globalAlpha = 1 - (now - this.lastAt) / 650;
-      g.font = `700 36px ${DISPLAY}`;
+      g.globalAlpha = 1 - k * k;
+      g.font = `700 32px ${DISPLAY}`;
       g.textAlign = "center";
+      const half = g.measureText(text).width / 2 + 16;
+      const x = Math.min(this.w - half, Math.max(half, this.lastX));
+      const y = Math.max(140, this.lastY - this.radius() * 2.2 - 24 * k);
+      g.shadowColor = "rgba(0,0,0,0.7)";
+      g.shadowBlur = 10;
       g.fillStyle = "#FFD36B";
-      g.fillText(`${this.lastText}  ${this.lastLabel}`, this.w / 2, 170);
+      g.fillText(text, x, y);
       g.restore();
     }
   }

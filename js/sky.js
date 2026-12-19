@@ -110,25 +110,35 @@ export class Sky {
    */
   cloudSea(g, w, h, t, up) {
     const rise = h * 0.2 * up;
+    // Each row's shading is built once per screen height and drawn shifted down to the row's base.
+    if (this.seaFillH !== h) {
+      this.seaFillH = h;
+      this.seaFill = [0, 1].map((k) => {
+        const fill = g.createLinearGradient(0, -h * 0.16, 0, h * 0.3);
+        // lit faintly from the dawn above, dark underneath; the front row darker so the two separate
+        fill.addColorStop(0, k ? "rgba(74,60,112,0.85)" : "rgba(128,112,170,0.3)");
+        fill.addColorStop(0.5, k ? "rgba(40,32,72,0.95)" : "rgba(70,58,110,0.4)");
+        fill.addColorStop(1, k ? "rgba(26,21,50,1)" : "rgba(40,32,72,0.5)");
+        return fill;
+      });
+    }
     this.sea.forEach((row, k) => {
       const base = h + h * 0.06 - rise * (k ? 0.75 : 1);
       const speed = (k ? 0.012 : 0.007) * MOTION.pace;
-      const fill = g.createLinearGradient(0, base - h * 0.16, 0, h);
-      // lit faintly from the dawn above, dark underneath; the front row darker so the two separate
-      fill.addColorStop(0, k ? "rgba(74,60,112,0.85)" : "rgba(128,112,170,0.3)");
-      fill.addColorStop(0.5, k ? "rgba(40,32,72,0.95)" : "rgba(70,58,110,0.4)");
-      fill.addColorStop(1, k ? "rgba(26,21,50,1)" : "rgba(40,32,72,0.5)");
-      g.fillStyle = fill;
+      g.save();
+      g.translate(0, base);
+      g.fillStyle = this.seaFill[k];
       g.beginPath();
-      g.rect(0, base, w, h - base + 2);
+      g.rect(0, 0, w, h - base + 2);
       for (const [x, r, wob] of row) {
         const px = ((((x - t * speed) % 1) + 1) % 1) * w * 1.1 - w * 0.05;
         const pr = h * r;
-        const py = base - pr * (0.25 + 0.2 * wob);
+        const py = -pr * (0.25 + 0.2 * wob);
         g.moveTo(px + pr, py);
         g.arc(px, py, pr, 0, Math.PI * 2);
       }
       g.fill();
+      g.restore();
     });
   }
 
@@ -142,21 +152,24 @@ export class Sky {
    * @param {number} up 0..1
    */
   windStreaks(g, w, h, t, up) {
+    // One fading streak shape, built once per width and stretched to each streak's length.
+    if (this.windFadeW !== w) {
+      this.windFadeW = w;
+      this.windFade = g.createLinearGradient(0, 0, 1, 0);
+      this.windFade.addColorStop(0, "rgba(220,230,255,0.16)");
+      this.windFade.addColorStop(1, "rgba(220,230,255,0)");
+    }
     g.save();
-    g.lineCap = "round";
-    g.lineWidth = 1.5;
+    g.globalAlpha = up;
+    g.fillStyle = this.windFade;
     for (const [y, len, speed, ph] of this.wind) {
       const span = w * (1 + len) + w * 0.2;
       const x = w * 1.1 - (((t * speed * MOTION.pace * 0.55 + ph) % 1) * span);
-      const l = w * len;
-      const fade = g.createLinearGradient(x, 0, x + l, 0);
-      fade.addColorStop(0, `rgba(220,230,255,${0.16 * up})`);
-      fade.addColorStop(1, "rgba(220,230,255,0)");
-      g.strokeStyle = fade;
-      g.beginPath();
-      g.moveTo(x, y * h);
-      g.lineTo(x + l, y * h);
-      g.stroke();
+      g.save();
+      g.translate(x, y * h);
+      g.scale(w * len, 1);
+      g.fillRect(0, -0.75, 1, 1.5);
+      g.restore();
     }
     g.restore();
   }

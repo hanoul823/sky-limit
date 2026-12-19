@@ -123,6 +123,21 @@ export const tests = [
     eq(lb.all().length, MAX_ENTRIES);
   }],
 
+  ["flick stage: a shot into cover clanks and leaves a dent that stays on the panel", () => {
+    const st = new FlickStage({ rng: mulberry32(2), now: 0, w: 1280, h: 800 });
+    const c = st.covers()[1];
+    eq(st.pointerDown(c.x + c.w / 2, c.y + c.h / 2, 10), "miss", "cover is still a miss for the score");
+    ok(st.clanked, "the click knows it hit cover");
+    eq(st.marks.length, 1);
+    eq(st.pointerDown(5, 5, 20), "miss");
+    ok(!st.clanked, "open air does not clank");
+    for (let i = 0; i < 12; i++) st.pointerDown(c.x + 5, c.y + 5 + i, 30 + i);
+    eq(st.marks.length, 8, "dents are capped");
+    st.resize(1920, 1080);
+    const m = st.marks[7], c2 = st.covers()[m.c];
+    ok(m.fx >= 0 && m.fx <= 1 && m.fy >= 0 && m.fy <= 1 && c2.w > c.w, "dent is stored on the panel, so it moves with it");
+  }],
+
   ["last-hit stage: early click, then a last hit timed from the gold frame", () => {
     const st = new LastHitStage({ rng: mulberry32(1), now: 0, w: 1280, h: 800, durationMs: 20000 });
     const d = st.drones[0];

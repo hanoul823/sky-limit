@@ -580,6 +580,7 @@ function feedback(outcome, x, y) {
     }
   } else if (outcome === "miss") {
     sfx.miss();
+    if (st instanceof FlickStage && st.clanked) sfx.clank();
     fx.burst(x, y, "rgba(255,255,255,0.6)", 6, 160);
     if (st instanceof LastHitStage) { fx.shake(6); fx.text(x, y - 40, "TOO EARLY  −30", COLORS.coral, 26); }
     else { fx.shake(3); fx.text(x, y - 30, "MISS", COLORS.coral, 22); }

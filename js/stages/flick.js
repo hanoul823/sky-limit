@@ -56,9 +56,14 @@ export class FlickStage {
     this.missOffsets = [];
     this.lastNow = o.now;
     this.done = false;
-    /** Shots that hit a cover instead: where, when, and a random tilt for the spark. Drawing only, at most 8. */
-    /** @type {{ x: number, y: number, at: number, tilt: number }[]} */
+    /**
+     * Shots that hit a cover instead: which cover, where on it (0..1 across and down, so a resize keeps
+     * the dent on the panel), when, and a tilt for the spark. Drawing and sound only, at most 8.
+     */
+    /** @type {{ c: number, fx: number, fy: number, at: number, tilt: number }[]} */
     this.marks = [];
+    /** Whether the latest click hit cover, so it can clank. */
+    this.clanked = false;
   }
 
   /** 0..1 through the stage */
@@ -144,6 +149,7 @@ export class FlickStage {
    * @param {number} now
    */
   pointerDown(x, y, now) {
+    this.clanked = false;
     if (this.done) return "none";
     const t = this.target;
     if (t) Object.assign(t, this.targetPos(t, now));
@@ -164,9 +170,12 @@ export class FlickStage {
     }
     this.misses++;
     this.streak = 0;
-    if (this.covers().some((c) => x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h)) {
-      this.marks.push({ x, y, at: now, tilt: (x * 7.3 + y * 3.1) % (Math.PI * 2) });
+    const hitCover = this.covers().findIndex((c) => x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h);
+    if (hitCover >= 0) {
+      const c = this.covers()[hitCover];
+      this.marks.push({ c: hitCover, fx: (x - c.x) / c.w, fy: (y - c.y) / c.h, at: now, tilt: (x * 7.3 + y * 3.1) % (Math.PI * 2) });
       if (this.marks.length > 8) this.marks.shift();
+      this.clanked = true;
     }
     if (t) {
       const dx = (x - t.x) / t.r, dy = (y - t.y) / t.r;
@@ -208,7 +217,11 @@ export class FlickStage {
       else drawAlly(g, p.x, p.y, t.r, Math.sin((now - t.born) / 70));
     }
     // Cover is drawn last so a target sliding out is partly hidden behind it.
-    this.covers().forEach((c, i) => drawCover(g, c.x, c.y, c.w, c.h, "ABC"[i]));
-    for (const m of this.marks) drawBulletMark(g, m.x, m.y, now - m.at, m.tilt);
+    const covers = this.covers();
+    covers.forEach((c, i) => drawCover(g, c.x, c.y, c.w, c.h, "ABC"[i]));
+    for (const m of this.marks) {
+      const c = covers[m.c];
+      drawBulletMark(g, c.x + c.w * m.fx, c.y + c.h * m.fy, now - m.at, m.tilt);
+    }
   }
 }

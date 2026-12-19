@@ -104,6 +104,11 @@ export class Sfx {
   /** A drone getting away: a short falling whistle, quieter than a miss. */
   escape() { this.tone(900, 0.22, "sine", 0.06, 300); }
   miss() { this.tone(180, 0.12, "sawtooth", 0.08, 120); }
+  /** A shot that hit cover: a dull clank and a short metal ring on top of the miss. */
+  clank() {
+    this.noise(0.03, 0.12, "bandpass", 2600);
+    this.tone(1900, 0.09, "triangle", 0.035, 1500);
+  }
   go() { this.tone(660, 0.07, "square", 0.12); }
   stage() { this.tone(440, 0.12, "triangle", 0.15, 880); }
   /**
