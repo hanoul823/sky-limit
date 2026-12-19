@@ -254,3 +254,27 @@ button.cta, .title-board h2, ol.board, .chip b, .team-pick button.team, .pills l
   #initials-box .row button { padding-top: 10px; padding-bottom: 10px; }
   #initials-box { padding-bottom: 60px; }
 }
+/* a phone on its side: the start column and today's top 5 sit side by side, so the title keeps a
+   readable size instead of shrinking the whole stack into 390 px */
+@media (max-height: 500px) and (orientation: landscape) {
+  #title { flex-direction: row; gap: 28px; padding: 0 20px; }
+  #title .logo { font-size: 54px; }
+  #title .sub { font-size: 15px; margin: 4px 0 12px; }
+  #title .pills { margin-bottom: 12px; gap: 6px; }
+  #title .pills li { font-size: 13px; padding: 5px 10px; }
+  #title .course-note { margin: -2px 0 8px; font-size: 14px; }
+  #title .event-note { margin: 4px auto; font-size: 13px; }
+  #start-btn { font-size: 20px; padding: 12px 32px; }
+  #title .title-main > p.small { margin: 8px 0 0; }
+  .title-board { padding: 12px 18px; min-width: 230px; }
+  .title-board h2 { font-size: 15px; margin-bottom: 4px; }
+  #title-top li { font-size: 16px; padding: 3px 0; }
+  .full-board { padding: 12px 0 4px; }
+}
+/* a narrow upright phone on a busy day: tighter spacing so the title shrinks less */
+@media (max-width: 600px) and (orientation: portrait) {
+  #title { gap: 16px; }
+  #title .sub { margin: 6px 0 18px; }
+  #title .pills { margin-bottom: 20px; }
+  #title .course-note { margin: -6px 0 18px; } /* a wrapped pill row ends low: the note keeps clear of it */
+}
