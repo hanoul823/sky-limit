@@ -18,9 +18,11 @@ export class Session {
   /**
    * @param {{ now: number, w: number, h: number, seed?: number, hard?: boolean, daily?: boolean,
    *   durations?: { lasthit?: number, flick?: number, track?: number },
-   *   follow?: { track: number[], who: string } | null }} o
+   *   follow?: { track: number[], who: string } | null, touch?: boolean }} o
    */
   constructor(o) {
+    /** Played by finger (see fieldScale). */
+    this.touch = !!o.touch;
     this.seed = o.seed ?? Math.floor(Math.random() * 2 ** 31);
     /** True when the seed is today's shared course (so the run can be raced as a ghost). */
     this.daily = !!o.daily;
@@ -57,7 +59,7 @@ export class Session {
   /** @param {number} now */
   makeStage(now) {
     const C = this.StageClass;
-    const base = { rng: mulberry32(stageSeed(this.seed, this.index)), now, w: this.w, h: this.h, hard: this.hard };
+    const base = { rng: mulberry32(stageSeed(this.seed, this.index)), now, w: this.w, h: this.h, hard: this.hard, touch: this.touch };
     if (C === LastHitStage) return new LastHitStage({ ...base, durationMs: this.durations.lasthit });
     if (C === FlickStage) return new FlickStage({ ...base, durationMs: this.durations.flick });
     return new TrackStage({ ...base, durationMs: this.durations.track, follow: this.follow });

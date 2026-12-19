@@ -1,4 +1,5 @@
 // @ts-check
+import { fieldScale } from "../config.js";
 import { range } from "../rng.js";
 import { trackScore } from "../scoring.js";
 import { drawGlider, drawCenteredText } from "../draw.js";
@@ -20,7 +21,7 @@ export class TrackStage {
   static hint = "Keep your crosshair on the starship.";
 
   /**
-   * @param {{ rng: () => number, now: number, w: number, h: number, durationMs?: number, hard?: boolean,
+   * @param {{ rng: () => number, now: number, w: number, h: number, durationMs?: number, hard?: boolean, touch?: boolean,
    *   follow?: { track: number[], who: string } | null }} o
    */
   constructor(o) {
@@ -31,6 +32,8 @@ export class TrackStage {
     this.duration = o.durationMs ?? 25000;
     this.grace = 800;
     this.hard = !!o.hard;
+    /** Played by finger: targets keep a fingertip's size on a small screen. */
+    this.touch = !!o.touch;
     this.px = -1000;
     this.py = -1000;
     this.onMs = 0;
@@ -75,8 +78,7 @@ export class TrackStage {
   }
 
   radius() {
-    const scale = Math.max(0.7, Math.min(this.w, this.h) / 900);
-    return (this.hard ? 30 : 36) * scale;
+    return (this.hard ? 30 : 36) * fieldScale(this.w, this.h, this.touch);
   }
 
   /**

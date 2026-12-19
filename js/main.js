@@ -21,7 +21,7 @@ import { coachTip, tipText } from "./coach.js";
 import { beatMoment, momentText } from "./moment.js";
 import { Health, healthLine } from "./health.js";
 import { gameKeyboardBlocked, closeOperatorOnTitle } from "./operator.js";
-import { cardBase } from "./config.js";
+import { cardBase, fieldScale } from "./config.js";
 import { encodeQR, drawQR } from "./qr.js";
 import { LastHitStage } from "./stages/lasthit.js";
 import { FlickStage } from "./stages/flick.js";
@@ -300,7 +300,7 @@ function startRun(withBot = false) {
   const quick = params.get("quick") === "1"; // short run for testing and video takes
   const day = dayOf(Date.now());
   session = new Session({
-    now: performance.now(), w: W, h: H, hard: settings.hard,
+    now: performance.now(), w: W, h: H, hard: settings.hard, touch: !withBot && fingerInput(),
     seed: settings.daily ? daySeed(day) : undefined, daily: settings.daily,
     durations: quick ? { lasthit: 8000, flick: 8000, track: 6000 } : undefined,
   });
@@ -642,7 +642,10 @@ function toLocal(ev) {
 
 window.addEventListener("pointermove", (ev) => {
   lastInputAt = performance.now();
-  pointer = lock.locked() ? applyMovement(pointer, ev.movementX, ev.movementY, W, H) : toLocal(ev);
+  // Locked, the crosshair moves by the field's scale (1 on a full 1080p screen): the same hand movement
+  // crosses the same share of the field in a small window or a big one, like sensitivity in degrees in a shooter.
+  const gain = fieldScale(W, H) / 1.2;
+  pointer = lock.locked() ? applyMovement(pointer, ev.movementX * gain, ev.movementY * gain, W, H) : toLocal(ev);
   if (mode === "play" && session && !bot) session.pointerMove(pointer.x, pointer.y);
 });
 

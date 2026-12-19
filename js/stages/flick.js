@@ -1,4 +1,5 @@
 // @ts-check
+import { fieldScale } from "../config.js";
 import { flickScore } from "../scoring.js";
 import { drawRange } from "../arena.js";
 import { AIM, drawAlly, drawBulletMark, drawEnemy, drawCover } from "../draw.js";
@@ -27,7 +28,7 @@ export class FlickStage {
    */
   static backdrop = (g, w, h, _now) => drawRange(g, w, h, h * 0.88);
 
-  /** @param {{ rng: () => number, now: number, w: number, h: number, durationMs?: number, hard?: boolean }} o */
+  /** @param {{ rng: () => number, now: number, w: number, h: number, durationMs?: number, hard?: boolean, touch?: boolean }} o */
   constructor(o) {
     this.rng = o.rng;
     this.w = o.w;
@@ -35,6 +36,8 @@ export class FlickStage {
     this.start = o.now;
     this.duration = o.durationMs ?? 30000;
     this.hard = !!o.hard;
+    /** Played by finger: targets keep a fingertip's size on a small screen. */
+    this.touch = !!o.touch;
     /** @type {Target | null} */
     this.target = null;
     this.nextSpawnAt = o.now + 350;
@@ -108,8 +111,7 @@ export class FlickStage {
   /** @param {number} now */
   spawn(now) {
     const p = this.progress(now);
-    const scale = Math.min(this.w, this.h) / 900;
-    const size = Math.max(0.7, scale) * (this.hard ? 0.85 : 1);
+    const size = fieldScale(this.w, this.h, this.touch) * (this.hard ? 0.85 : 1);
     const r = (30 - 12 * p) * size;
     const life = (1100 - 560 * p) * (this.hard ? 0.85 : 1) + PEEK_MS;
     const kind = this.rng() < 0.25 ? "ally" : "enemy";

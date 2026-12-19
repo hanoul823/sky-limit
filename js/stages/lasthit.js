@@ -1,4 +1,5 @@
 // @ts-check
+import { fieldScale } from "../config.js";
 import { range } from "../rng.js";
 import { lastHitScore, LAST_HIT_DAMAGE } from "../scoring.js";
 import { drawDrone, DISPLAY, MOTION } from "../draw.js";
@@ -39,7 +40,7 @@ export class LastHitStage {
   /** The lane drawn behind this stage, also during its intro. */
   static backdrop = drawLane;
 
-  /** @param {{ rng: () => number, now: number, w: number, h: number, durationMs?: number, hard?: boolean }} o */
+  /** @param {{ rng: () => number, now: number, w: number, h: number, durationMs?: number, hard?: boolean, touch?: boolean }} o */
   constructor(o) {
     this.rng = o.rng;
     this.w = o.w;
@@ -47,6 +48,8 @@ export class LastHitStage {
     this.start = o.now;
     this.duration = o.durationMs ?? 20000;
     this.hard = !!o.hard;
+    /** Played by finger: targets keep a fingertip's size on a small screen. */
+    this.touch = !!o.touch;
     /** @type {Drone[]} */
     this.drones = [];
     this.makeWaves();
@@ -127,7 +130,7 @@ export class LastHitStage {
   }
 
   radius() {
-    return Math.max(0.7, Math.min(this.w, this.h) / 900) * (this.hard ? 36 : 40);
+    return fieldScale(this.w, this.h, this.touch) * (this.hard ? 36 : 40);
   }
 
   /** @param {Drone} d */

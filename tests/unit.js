@@ -290,6 +290,7 @@ export const tests = [
 import { gfMul, rsDivisor, rsRemainder, formatBits, versionBits, encodeQR, decodeQR, dataCodewords, alignmentPositions } from "../js/qr.js";
 import { playerType, statTopPct, statText, crowdAverage, paceRank, cardUrl, parseCard, PLAYER_TYPES, placeAmong, placeText } from "../js/profile.js";
 import { applyMovement } from "../js/input.js";
+import { fieldScale } from "../js/config.js";
 import { Fx, MAX_PARTICLES } from "../js/fx.js";
 
 tests.push(
@@ -446,6 +447,20 @@ tests.push(
     eq(JSON.stringify(placeAmong(1500, [2000, 1800, 1500, 900])), JSON.stringify({ place: 3, of: 5 }), "ties share the better place");
     eq(placeText(1, 1, "today"), "First player today");
     eq(placeText(4, 4, "today"), "#4 of 4 players today");
+  }],
+
+  ["window size does not change the difficulty", () => {
+    // a friend found a maximized window harder than a small one: targets followed the height, gaps the width
+    const sizes = [[1920, 1080], [1920, 945], [1366, 657], [1000, 650], [800, 600]];
+    const ratios = sizes.map(([w, h]) => {
+      const s = new LastHitStage({ rng: mulberry32(1), now: 0, w, h });
+      return Math.hypot(w, h) / s.radius();
+    });
+    ok(Math.max(...ratios) / Math.min(...ratios) < 1.01, `gap to size stays the same: ${ratios.map((r) => r.toFixed(1))}`);
+    const hand = sizes.map(([w, h]) => w / (fieldScale(w, h) / 1.2));
+    ok(Math.max(...hand) / Math.min(...hand) < 1.25, `the hand crosses the field with the same movement: ${hand.map((r) => r.toFixed(0))}`);
+    eq(fieldScale(1920, 1080).toFixed(2), "1.20", "the booth's full screen keeps its sizes");
+    eq(new TrackStage({ rng: mulberry32(1), now: 0, w: 390, h: 844, touch: true }).radius().toFixed(1), "25.2", "a phone keeps a fingertip-sized ship");
   }],
 
   ["pointer lock movement stays inside the game screen", () => {
