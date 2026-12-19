@@ -137,14 +137,29 @@
       .fs-hint { position: static; text-align: center; margin: -24px 0 16px; }
     }
     .fs-hint.none { display: none; }
+    .phone-only, .mini { display: none; }
+    /* scrolled down on a phone, a slim bar keeps today's #1 and the run in progress in sight */
+    @media (max-width: 700px) {
+      .wide-only { display: none; }
+      .phone-only { display: inline; }
+      .mini { position: fixed; top: 0; left: 0; right: 0; z-index: 4; display: flex; gap: 12px; align-items: center; padding: 10px 14px;
+        background: rgba(11,20,40,0.94); border-bottom: 1px solid rgba(255,255,255,0.08); font-size: 15px; transform: translateY(-100%); transition: transform 0.2s; }
+      .mini.on { transform: none; }
+      .mini b { font-family: var(--display), sans-serif; color: #ffd36b; letter-spacing: 0.04em; white-space: nowrap; }
+      .mini span { color: var(--coral); font-weight: 700; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .mini a { color: var(--sky); font-weight: 700; text-decoration: none; padding: 6px 0 6px 10px; }
+    }
+    #highlight-canvas { cursor: pointer; }
+    .rec { cursor: pointer; }
   </style>
 </head>
 <body>
   <div class="wrap">
     <header>
       <div class="logo"><span class="logo-sky">SKY</span> <span class="logo-limit">LIMIT</span></div>
-      <div class="clock"><div id="clock"></div><div>Live leaderboard · works offline</div></div>
+      <div class="clock"><div id="clock"></div><div><span class="wide-only">Live leaderboard · works offline</span><span class="phone-only">Live · offline</span></div></div>
     </header>
+    <div class="mini" id="mini" aria-hidden="true"><b id="mini-top"></b><span id="mini-live"></span><a class="phone-only" href="./">Play</a></div>
     <section class="panel live idle" id="live" aria-live="polite">
       <div><div class="tag idle" id="live-tag">WAITING FOR A CHALLENGER</div><div class="stage" id="live-stage">Step up and play</div><div class="invite" id="live-invite"></div></div>
       <div><div class="bar"><div id="live-fill"></div></div><div class="pace" id="live-pace"></div><div class="racing" id="live-racing"></div></div>
@@ -298,6 +313,7 @@
     let highlightStartedAt = 0;
     let highlightFrame = 0;
     let highlightChecked = false;
+    let highlightPausedAt = 0; // a tap on the replay holds it on one moment; a second tap plays on
     const highlightSky = new Sky(7);
     // the Track stage's own sky: above the clouds at dawn
     highlightSky.climb = highlightSky.level = 2;
@@ -307,6 +323,7 @@
       highlightGhost = null;
       highlightStage = null;
       highlightChecked = false;
+      highlightPausedAt = 0;
       if (chase) return; // the live track view is using the panel
       el("highlight").classList.add("hidden");
       document.body.classList.remove("replaying", "side-turn");
@@ -438,6 +455,7 @@
       });
       highlightStage.drawScale = 1.7; // the replay is zoomed out: a bigger ship reads from across the booth
       highlightStartedAt = performance.now();
+      highlightPausedAt = 0;
       el("highlight-title").textContent = "TRACK HIGHLIGHT";
       el("highlight-caption").textContent = `${ps ? "BEAT THE PRO · " : "TODAY'S #1 · "}${ghost.initials} · ${ghost.total}`;
       el("highlight-note").textContent = `Dashed ring: ${ghost.initials}'s crosshair. Line: the starship's path.`;
@@ -464,7 +482,7 @@
       // Reduced motion plays it at half speed over a still sky, as the game does, rather than a frozen frame:
       // a booth PC with Windows animations off would otherwise show a still picture all day.
       const calm = reducedMotion();
-      const played = (now - highlightStartedAt) * (calm ? 0.5 : 1);
+      const played = ((highlightPausedAt || now) - highlightStartedAt) * (calm ? 0.5 : 1);
       const elapsed = played % duration;
       document.body.classList.toggle("side-turn", narrowScreen.matches && Math.floor(played / duration) % 2 === 1);
       const stageTime = Math.min(duration, elapsed);
@@ -518,7 +536,7 @@
       g.textAlign = "right";
       g.textBaseline = "bottom";
       g.fillStyle = "rgba(255,255,255,0.75)";
-      g.fillText(`${Math.floor(stageTime / 1000)} s / ${Math.round(duration / 1000)} s`, canvas.width - pad, barY - 6 * dpr);
+      g.fillText(`${highlightPausedAt ? "PAUSED · " : ""}${Math.floor(stageTime / 1000)} s / ${Math.round(duration / 1000)} s`, canvas.width - pad, barY - 6 * dpr);
       highlightFrame = requestAnimationFrame(drawHighlight);
     }
     function refreshHighlightMotion() {
@@ -538,6 +556,9 @@
     window.addEventListener("resize", refreshHighlightMotion);
 
     let recTimer = 0;
+    const coarse = matchMedia("(pointer: coarse)");
+    // tap the splash to close it early
+    el("rec").addEventListener("click", (ev) => { ev.stopPropagation(); clearTimeout(recTimer); el("rec").classList.add("hidden"); });
     function celebrate(id) {
       const e = board.today(boardSettings).find((x) => x.id === id);
       if (!e) return;
@@ -554,6 +575,7 @@
         rec.appendChild(c);
       }
       rec.classList.remove("hidden");
+      navigator.vibrate?.([120, 60, 120, 60, 240]); // a phone in a pocket feels the new record (Android; others ignore it)
       clearTimeout(recTimer);
       recTimer = setTimeout(() => rec.classList.add("hidden"), 8000);
     }
@@ -583,7 +605,8 @@
       el("live").classList.add("idle");
       el("live-stage").textContent = best ? `Beat ${best.initials} · ${best.total}` : "Be the first today";
       const home = cardBase().replace(/^https?:\/\//, "").replace(/\/card\.html.*$/, "");
-      el("live-invite").replaceChildren("80 seconds · mouse only · one try. Practice at home: ", Object.assign(document.createElement("b"), { textContent: home }));
+      // a phone reading the board can still play by touch, so the line there doesn't say "mouse only"
+      el("live-invite").replaceChildren(`80 seconds · ${coarse.matches ? "best with a mouse" : "mouse only"} · one try. Practice at home: `, Object.assign(document.createElement("b"), { textContent: home }));
       el("live-fill").style.width = "0";
       el("live-pace").textContent = "";
       el("live-racing").textContent = "";
@@ -689,6 +712,25 @@
     setInterval(() => { el("clock").textContent = new Date().toLocaleTimeString("en-US"); }, 1000);
     render();
     setupOffline();
+    el("highlight-canvas").addEventListener("click", (ev) => {
+      if (!highlightGhost) return;
+      ev.stopPropagation(); // a tap here pauses the replay, not a request for fullscreen
+      const now = performance.now();
+      if (highlightPausedAt) { highlightStartedAt += now - highlightPausedAt; highlightPausedAt = 0; }
+      else highlightPausedAt = now;
+    });
+    // the slim bar on a phone: shown once the live panel has scrolled out of sight
+    function updateMini() {
+      const top = document.querySelector("#today li:first-child");
+      const ini = String(top?.querySelector(".ini")?.textContent ?? "").replace("♛", "").trim();
+      const pts = String(top?.querySelector(".pts")?.textContent ?? "").trim();
+      el("mini-top").textContent = ini && pts ? `#1 ${ini} · ${pts}` : "No runs yet";
+      const live = !el("live").classList.contains("idle");
+      el("mini-live").textContent = live ? `${el("live-tag").textContent} · ${el("live-stage").textContent}` : "";
+      el("mini").classList.toggle("on", document.body.scrollTop > el("live").getBoundingClientRect().height + 80);
+    }
+    document.body.addEventListener("scroll", updateMini, { passive: true });
+    setInterval(updateMini, 1000);
   </script>
 </body>
 </html>

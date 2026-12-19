@@ -746,6 +746,7 @@ logo.addEventListener("pointerdown", () => {
 });
 for (const type of ["pointerup", "pointercancel", "pointerleave"]) logo.addEventListener(type, endLogoHold);
 logo.addEventListener("contextmenu", (ev) => ev.preventDefault());
+el("full-board").addEventListener("click", (ev) => ev.stopPropagation()); // a link, not a tap to start
 el("title").addEventListener("click", () => {
   if (logoHeld) { logoHeld = false; return; } // the release after the hold is not a tap to start
   startRun(false);
