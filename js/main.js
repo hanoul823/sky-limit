@@ -651,6 +651,19 @@ function toLocal(ev) {
   return { x: (ev.clientX - r.left) * (r.width ? W / r.width : 1), y: (ev.clientY - r.top) * (r.height ? H / r.height : 1) };
 }
 
+/**
+ * In Track a finger holds below the starship so as not to cover it: two phone recordings showed the
+ * finger about two ship radii under the ship, the whole run. By finger the crosshair floats that far
+ * above the fingertip, where the player is looking.
+ * @param {{ x: number, y: number }} p
+ * @param {string} type pointerType
+ */
+function aimAboveFinger(p, type) {
+  const st = session?.stage;
+  if (type === "mouse" || mode !== "play" || bot || !(st instanceof TrackStage)) return p;
+  return { x: p.x, y: Math.max(0, p.y - st.radius() * 1.8) };
+}
+
 window.addEventListener("pointermove", (ev) => {
   lastInputAt = performance.now();
   // Locked, the crosshair moves by the field's scale (1 on a full 1080p screen): the same hand movement
@@ -660,7 +673,7 @@ window.addEventListener("pointermove", (ev) => {
   // trailed a fast drag. The browser's predicted point (where the finger is by now) closes that gap.
   const predicted = ev.pointerType === "mouse" ? [] : (ev.getPredictedEvents?.() ?? []);
   const at = predicted.length ? predicted[predicted.length - 1] : ev;
-  pointer = lock.locked() ? applyMovement(pointer, ev.movementX * gain, ev.movementY * gain, W, H) : toLocal(at);
+  pointer = lock.locked() ? applyMovement(pointer, ev.movementX * gain, ev.movementY * gain, W, H) : aimAboveFinger(toLocal(at), ev.pointerType);
   if (mode === "play" && session && !bot) session.pointerMove(pointer.x, pointer.y);
 });
 
@@ -673,7 +686,7 @@ canvas.addEventListener("pointerdown", (ev) => {
   }
   if (ev.pointerType !== "mouse") lock.release(); // a finger aims where it lands
   else if (!lock.locked()) lock.request(); // re-lock after Esc
-  const p = lock.locked() ? pointer : toLocal(ev);
+  const p = lock.locked() ? pointer : aimAboveFinger(toLocal(ev), ev.pointerType);
   pointer = p; // a touch that lands without moving still moves the crosshair
   // ev.timeStamp uses the same clock as performance.now(), and is closer to the real click.
   const outcome = session.pointerDown(p.x, p.y, ev.timeStamp || performance.now());
@@ -995,6 +1008,7 @@ function drawIntro(s, now) {
   drawCenteredText(g, `STAGE ${s.index + 1} OF ${STAGES.length}`, W / 2, top + 42 * k, (upright ? 21 : 26) * k, COLORS.sky);
   let hint = C === TrackStage && s.follow ? `The starship flies ${s.follow.who}'s line. Shadow their hand.` : C.hint;
   if (TOUCH.matches) hint = hint.replace(/^Click/, "Tap"); // a finger, not a mouse
+  if (TOUCH.matches && C === TrackStage && !s.follow) hint = "Drag below the starship. Your crosshair rides above your finger.";
   if (upright) {
     g.font = `700 ${72 * k}px ${DISPLAY}`;
     drawCenteredText(g, C.title, W / 2, top + 100 * k, 72 * k * Math.min(1, (W * 0.86) / g.measureText(C.title).width), COLORS.white);
