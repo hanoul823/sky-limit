@@ -1369,7 +1369,7 @@ function frame() {
     const fire = Math.max(0, 1 - (now - shotAt) / RECOIL_MS) * MOTION.pace;
     const aim = bot ?? pointer;
     const st = session.stage;
-    if (session.phase === "play" && st instanceof TrackStage) drawLockReticle(g, aim.x, aim.y, st.radius() * (!bot && fingerInput() ? 1.6 : 1), st.locked, Math.max(0, 1 - (now - slipAt) / SLIP_MS));
+    if (session.phase === "play" && st instanceof TrackStage) drawLockReticle(g, aim.x, aim.y, st.radius() * st.aimScale(), st.locked, Math.max(0, 1 - (now - slipAt) / SLIP_MS));
     // a finger's last tap leaves no crosshair over the stage intro: the finger is off the glass
     else if (!(session.phase === "intro" && !bot && fingerInput())) drawCrosshair(g, aim.x, aim.y, fire);
     fx.renderFlash(g);

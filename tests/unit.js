@@ -463,6 +463,8 @@ tests.push(
     ok(Math.max(...hand) / Math.min(...hand) < 1.25, `the hand crosses the field with the same movement: ${hand.map((r) => r.toFixed(0))}`);
     eq(fieldScale(1920, 1080).toFixed(2), "1.20", "the booth's full screen keeps its sizes");
     eq(new TrackStage({ rng: mulberry32(1), now: 0, w: 390, h: 844, touch: true }).radius().toFixed(1), "25.2", "a phone keeps a fingertip-sized ship");
+    eq(new TrackStage({ rng: mulberry32(1), now: 0, w: 390, h: 844, touch: true }).aimScale(), 1.6, "by finger the lock reaches as far as the reticle is drawn");
+    eq(new TrackStage({ rng: mulberry32(1), now: 0, w: 1920, h: 1080 }).aimScale(), 1, "a mouse keeps the tight lock");
   }],
 
   ["pointer lock movement stays inside the game screen", () => {

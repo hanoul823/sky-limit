@@ -137,6 +137,15 @@ export class TrackStage {
     return ((x - a.x) * vx + (y - a.y) * vy) / len / this.radius();
   }
 
+  /**
+   * How much bigger the aim is than the starship. A finger holds a little below the ship so as not to
+   * cover it: in a test on a phone the ship sat well inside the drawn corners and still counted as lost. By finger the
+   * reticle is drawn 1.6 times bigger, and the lock reaches as far as it is drawn.
+   */
+  aimScale() {
+    return this.touch ? 1.6 : 1;
+  }
+
   /** @param {number} now */
   update(now) {
     if (this.done) return;
@@ -147,9 +156,10 @@ export class TrackStage {
       return;
     }
     const { x, y } = this.pos(now);
-    this.locked = Math.hypot(this.px - x, this.py - y) <= this.radius() * 1.1;
+    const reach = this.radius() * 1.1 * this.aimScale();
+    this.locked = Math.hypot(this.px - x, this.py - y) <= reach;
     const hand = this.handAt(now - this.start);
-    this.onHand = !!hand && Math.hypot(hand.x - x, hand.y - y) <= this.radius() * 1.1;
+    this.onHand = !!hand && Math.hypot(hand.x - x, hand.y - y) <= reach;
     if (now - this.start > this.grace) {
       this.totalMs += dt;
       if (this.locked) this.onMs += dt;
