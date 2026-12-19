@@ -1030,6 +1030,8 @@ function frame() {
   health.frame(dt);
   fx.update(dt);
 
+  // the sky climbs with the run: ground at dusk, night, then above the clouds at dawn
+  sky.climb = mode === "play" && session ? Math.min(session.index, STAGES.length - 1) : 0;
   sky.render(g, W, H, now);
   if (mode === "play" && session) {
     const C = STAGES[Math.min(session.index, STAGES.length - 1)];

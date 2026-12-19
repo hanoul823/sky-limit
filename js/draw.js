@@ -464,8 +464,9 @@ function drawQuad(g, r, open, lost, spin) {
  * @param {number} y top
  * @param {number} w
  * @param {number} h
+ * @param {string} [label] stencilled on the panel: A, B, C
  */
-export function drawCover(g, x, y, w, h) {
+export function drawCover(g, x, y, w, h, label = "") {
   g.save();
   // shadow where the panel meets the floor
   g.fillStyle = "rgba(0,0,0,0.4)";
@@ -481,6 +482,20 @@ export function drawCover(g, x, y, w, h) {
   g.beginPath();
   g.roundRect(x, y, w, h, 8);
   g.fill();
+  // the range lights catch the top of the panel
+  const top = g.createLinearGradient(0, y, 0, y + h * 0.35);
+  top.addColorStop(0, "rgba(255,211,107,0.1)");
+  top.addColorStop(1, "rgba(255,211,107,0)");
+  g.fillStyle = top;
+  g.fillRect(x + 3, y, w - 6, h * 0.35);
+  // stenciled letter, worn and faint
+  if (label) {
+    g.fillStyle = "rgba(142,197,255,0.16)";
+    g.font = `700 ${Math.round(w * 0.5)}px ${DISPLAY}`;
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText(label, x + w / 2, y + h * 0.42);
+  }
   // edges the targets slide past
   g.fillStyle = "rgba(142,197,255,0.55)";
   g.fillRect(x, y + 6, 3, h - 12);
@@ -520,6 +535,43 @@ export function drawCover(g, x, y, w, h) {
       g.beginPath();
       g.arc(bx, by, 3, 0, Math.PI * 2);
       g.fill();
+    }
+  }
+  g.restore();
+}
+
+/**
+ * A shot that hit cover: a quick spark, then a dent that fades out over four seconds.
+ * @param {CanvasRenderingContext2D} g
+ * @param {number} x
+ * @param {number} y
+ * @param {number} age ms since the shot
+ * @param {number} tilt radians, so no two sparks look alike
+ */
+export function drawBulletMark(g, x, y, age, tilt) {
+  const fade = Math.max(0, 1 - age / 4000);
+  if (fade <= 0) return;
+  g.save();
+  g.fillStyle = `rgba(5,9,20,${0.7 * fade})`;
+  g.beginPath();
+  g.arc(x, y, 4, 0, Math.PI * 2);
+  g.fill();
+  g.strokeStyle = `rgba(142,197,255,${0.35 * fade})`;
+  g.lineWidth = 1.5;
+  g.beginPath();
+  g.arc(x, y, 6, 0, Math.PI * 2);
+  g.stroke();
+  if (age < 180) {
+    const k = age / 180;
+    g.strokeStyle = `rgba(255,211,107,${1 - k})`;
+    g.lineWidth = 2;
+    g.lineCap = "round";
+    for (let i = 0; i < 5; i++) {
+      const a = tilt + (i * Math.PI * 2) / 5;
+      g.beginPath();
+      g.moveTo(x + Math.cos(a) * (4 + 6 * k), y + Math.sin(a) * (4 + 6 * k));
+      g.lineTo(x + Math.cos(a) * (10 + 14 * k), y + Math.sin(a) * (10 + 14 * k));
+      g.stroke();
     }
   }
   g.restore();

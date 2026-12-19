@@ -1,7 +1,7 @@
 // @ts-check
 import { flickScore } from "../scoring.js";
 import { drawRange } from "../arena.js";
-import { AIM, drawAlly, drawEnemy, drawCover } from "../draw.js";
+import { AIM, drawAlly, drawBulletMark, drawEnemy, drawCover } from "../draw.js";
 
 /** How long a target takes to slide out from cover, and back in at the end of its life (ms). */
 export const PEEK_MS = 110;
@@ -56,6 +56,9 @@ export class FlickStage {
     this.missOffsets = [];
     this.lastNow = o.now;
     this.done = false;
+    /** Shots that hit a cover instead: where, when, and a random tilt for the spark. Drawing only, at most 8. */
+    /** @type {{ x: number, y: number, at: number, tilt: number }[]} */
+    this.marks = [];
   }
 
   /** 0..1 through the stage */
@@ -161,6 +164,10 @@ export class FlickStage {
     }
     this.misses++;
     this.streak = 0;
+    if (this.covers().some((c) => x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h)) {
+      this.marks.push({ x, y, at: now, tilt: (x * 7.3 + y * 3.1) % (Math.PI * 2) });
+      if (this.marks.length > 8) this.marks.shift();
+    }
     if (t) {
       const dx = (x - t.x) / t.r, dy = (y - t.y) / t.r;
       if (Math.hypot(dx, dy) <= 4) this.missOffsets.push([dx, dy]); // only clicks aimed at the target
@@ -201,6 +208,7 @@ export class FlickStage {
       else drawAlly(g, p.x, p.y, t.r, Math.sin((now - t.born) / 70));
     }
     // Cover is drawn last so a target sliding out is partly hidden behind it.
-    for (const c of this.covers()) drawCover(g, c.x, c.y, c.w, c.h);
+    this.covers().forEach((c, i) => drawCover(g, c.x, c.y, c.w, c.h, "ABC"[i]));
+    for (const m of this.marks) drawBulletMark(g, m.x, m.y, now - m.at, m.tilt);
   }
 }

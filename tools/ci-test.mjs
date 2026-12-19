@@ -22,6 +22,26 @@ if (uncached.length) {
 }
 console.log(`PASS  offline cache lists all ${modules.length} game modules`);
 
+// The game page itself must start: the tests import modules one by one and miss a crash in main.js.
+{
+  const game = await openHeadless("index.html");
+  let problem = "";
+  try {
+    const started = await waitFor(async () => game.pageErrors.length > 0 || (await game.evaluate("!!window.__skylimit")), 15000, "game did not start");
+    if (started) await new Promise((r) => setTimeout(r, 1500)); // let the title screen draw for a while
+    problem = game.pageErrors.join("\n");
+  } catch (e) {
+    problem = e instanceof Error ? e.message : String(e);
+  } finally {
+    await game.close();
+  }
+  if (problem) {
+    console.log(`FAIL  game page: ${problem}`);
+    process.exit(1);
+  }
+  console.log("PASS  game page starts and draws without errors");
+}
+
 const SOAK = Number(process.argv[2] ?? 1000);
 const TIMEOUT_MS = 10 * 60 * 1000;
 

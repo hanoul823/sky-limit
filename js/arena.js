@@ -4,6 +4,8 @@
  * They stay dark and low-contrast so every target keeps its contrast against the background.
  */
 
+import { DISPLAY } from "./draw.js";
+
 /** The time the tower's beacon last took back an escaped drone, on the performance.now() clock. */
 export const TOWER = { alarmAt: -Infinity };
 
@@ -13,7 +15,18 @@ export const TOWER = { alarmAt: -Infinity };
  * @param {number} h
  */
 export function towerPoint(w, h) {
-  return { x: w / 2, y: h * 0.36 - h * 0.1 - w * 0.022 * 1.07 };
+  const { th, tw, bh } = towerSize(w, h);
+  return { x: w / 2, y: h * 0.36 - th - bh - tw * 0.75 };
+}
+
+/**
+ * The tower's body height, half width and battlement height.
+ * @param {number} w
+ * @param {number} h
+ */
+function towerSize(w, h) {
+  const tw = Math.min(w * 0.03, h * 0.06);
+  return { th: h * 0.13, tw, bh: tw * 0.32 };
 }
 
 /**
@@ -68,11 +81,37 @@ export function drawLane(g, w, h, now) {
   }
   g.shadowBlur = 0;
 
+  // runway lights just outside both edges, riding toward you with the cross lines
+  for (let k = 0; k < 9; k++) {
+    const z = Math.pow((k + 0.5 + (t % 1)) / 9, 2);
+    if (z > 1) continue;
+    const size = 2 + 5 * z;
+    g.fillStyle = k % 2 ? `rgba(142,197,255,${0.25 + 0.6 * z})` : `rgba(255,211,107,${0.25 + 0.6 * z})`;
+    g.shadowColor = k % 2 ? "#8EC5FF" : "#FFD36B";
+    g.shadowBlur = 4 + 10 * z;
+    for (const side of [-1, 1]) {
+      g.beginPath();
+      g.arc(vx + side * (edge(z) + 6 + 18 * z), yAt(z), size, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+  g.shadowBlur = 0;
+
   // Enemy tower on the horizon, with battlements, a lit window and a beacon. The drones come
   // from it; one that gets away flies back in and sets the beacon flashing.
-  const th = h * 0.1, tw = w * 0.022, bh = tw * 0.32;
+  const { th, tw, bh } = towerSize(w, h);
   const alarm = now < TOWER.alarmAt ? 0 : Math.max(0, 1 - (now - TOWER.alarmAt) / 700);
-  g.fillStyle = "#1A1436";
+  // a red haze around its foot, so it reads as lit from inside against the dark horizon
+  const haze = g.createRadialGradient(vx, hy, 0, vx, hy, tw * 4);
+  haze.addColorStop(0, `rgba(255,107,91,${0.18 + 0.25 * alarm})`);
+  haze.addColorStop(1, "rgba(255,107,91,0)");
+  g.fillStyle = haze;
+  g.fillRect(vx - tw * 4, hy - tw * 4, tw * 8, tw * 4);
+  const body = g.createLinearGradient(vx - tw, 0, vx + tw, 0);
+  body.addColorStop(0, "#2B2052");
+  body.addColorStop(0.45, "#1E1740");
+  body.addColorStop(1, "#140F2C");
+  g.fillStyle = body;
   g.strokeStyle = `rgba(255,107,91,${0.35 + 0.55 * alarm})`;
   g.lineWidth = 2;
   g.beginPath();
@@ -89,8 +128,19 @@ export function drawLane(g, w, h, now) {
   g.closePath();
   g.fill();
   g.stroke();
-  g.fillStyle = `rgba(255,107,91,${0.35 + 0.55 * alarm})`;
-  g.fillRect(vx - tw * 0.12, hy - th * 0.62, tw * 0.24, th * 0.26);
+  // a column of slit windows, the lowest flickering like something moving inside
+  for (let k = 0; k < 3; k++) {
+    const flick = k === 2 ? 0.75 + 0.25 * Math.sin(now / 90) * Math.sin(now / 37) : 1;
+    g.fillStyle = `rgba(255,${k ? 150 : 107},${k ? 110 : 91},${(0.45 + 0.5 * alarm) * flick})`;
+    g.fillRect(vx - tw * 0.1, hy - th * (0.82 - k * 0.27), tw * 0.2, th * 0.15);
+  }
+  // rim light down its left edge from the sky
+  g.strokeStyle = "rgba(142,197,255,0.35)";
+  g.lineWidth = 1.5;
+  g.beginPath();
+  g.moveTo(vx - tw + 2, hy - 1);
+  g.lineTo(vx - tw * 0.6 + 2, hy - th);
+  g.stroke();
   const pulse = 0.6 + 0.4 * Math.sin(now / 400);
   const by = hy - th - bh - tw * 0.75, gem = tw * (0.6 + 0.35 * alarm);
   g.fillStyle = `rgba(255,107,91,${Math.min(1, 0.55 + 0.35 * pulse + alarm)})`;
@@ -147,20 +197,51 @@ export function drawRange(g, w, h, floorY) {
   wall.addColorStop(1, "rgba(13,20,42,0.88)");
   g.fillStyle = wall;
   g.fillRect(0, wallTop, w, wallBottom - wallTop);
-  g.strokeStyle = "rgba(142,197,255,0.07)";
-  g.lineWidth = 2;
-  for (let x = w / 16; x < w; x += w / 8) {
+  // Lamps along the top of the wall, each throwing a cone of warm light down it, and between them
+  // the paper targets of the range, faint and numbered. Kept dim: the monsters and allies have to win.
+  const lamp = Math.max(14, w * 0.012);
+  for (let i = 0, x = w / 16; x < w; i++, x += w / 8) {
+    const cone = g.createLinearGradient(0, wallTop, 0, wallBottom);
+    cone.addColorStop(0, "rgba(255,211,107,0.08)");
+    cone.addColorStop(1, "rgba(255,211,107,0)");
+    g.fillStyle = cone;
     g.beginPath();
-    g.moveTo(x, wallTop);
-    g.lineTo(x, wallBottom);
-    g.stroke();
+    g.moveTo(x - lamp * 0.8, wallTop + 2);
+    g.lineTo(x + lamp * 0.8, wallTop + 2);
+    g.lineTo(x + w / 30, wallBottom);
+    g.lineTo(x - w / 30, wallBottom);
+    g.closePath();
+    g.fill();
+    // hood and bulb
+    g.fillStyle = "#0B1226";
+    g.beginPath();
+    g.moveTo(x - lamp, wallTop + 3);
+    g.lineTo(x - lamp * 0.55, wallTop - 6);
+    g.lineTo(x + lamp * 0.55, wallTop - 6);
+    g.lineTo(x + lamp, wallTop + 3);
+    g.closePath();
+    g.fill();
+    g.fillStyle = "rgba(255,211,107,0.9)";
+    g.shadowColor = "#FFD36B";
+    g.shadowBlur = 14;
+    g.fillRect(x - lamp * 0.7, wallTop + 1, lamp * 1.4, 3);
+    g.shadowBlur = 0;
+    // paper target between this lamp and the next
+    if (x + w / 16 < w) {
+      const tx = x + w / 16, ty = wallTop + (wallBottom - wallTop) * 0.5, tr = (wallBottom - wallTop) * 0.2;
+      g.strokeStyle = "rgba(142,197,255,0.09)";
+      g.lineWidth = 2;
+      for (const k of [1, 0.62, 0.25]) {
+        g.beginPath();
+        g.arc(tx, ty, tr * k, 0, Math.PI * 2);
+        g.stroke();
+      }
+      g.fillStyle = "rgba(142,197,255,0.16)";
+      g.font = `600 ${Math.round(tr * 0.42)}px ${DISPLAY}`;
+      g.textAlign = "center";
+      g.fillText(String(i + 1).padStart(2, "0"), tx, ty + tr * 1.65);
+    }
   }
-  // range lights along the top of the wall
-  g.fillStyle = "rgba(255,211,107,0.35)";
-  g.shadowColor = "#FFD36B";
-  g.shadowBlur = 12;
-  for (let x = w / 16; x < w; x += w / 8) g.fillRect(x - 18, wallTop - 3, 36, 4);
-  g.shadowBlur = 0;
 
   // floor with a grid running to a point far behind the wall
   const floor = g.createLinearGradient(0, wallBottom, 0, h);

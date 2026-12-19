@@ -215,6 +215,8 @@
     let highlightFrame = 0;
     let highlightChecked = false;
     const highlightSky = new Sky(7);
+    // the Track stage's own sky: above the clouds at dawn
+    highlightSky.climb = highlightSky.level = 2;
     function stopHighlight() {
       if (highlightFrame) cancelAnimationFrame(highlightFrame);
       highlightFrame = 0;
