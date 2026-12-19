@@ -104,6 +104,39 @@
       #highlight-caption { font-size: 20px; }
     }
     .fs-hint { position: fixed; right: 16px; bottom: 12px; font-size: 14px; color: var(--muted); }
+    /* a phone: someone checking the board from their seat. One column that scrolls, every panel shown,
+       and the replay and the side panels both stay in the column instead of taking turns. */
+    @media (max-width: 700px) {
+      .wrap, .replaying .wrap { padding: 14px 14px 40px; }
+      header { align-items: center; margin-bottom: 12px; }
+      header .logo { font-size: 38px; }
+      .clock { font-size: 14px; }
+      .grid, .replaying .grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+      .panel { padding: 14px 16px; border-radius: 16px; }
+      .panel h2 { font-size: 16px; }
+      #today li { font-size: 20px; padding: 5px 0; grid-template-columns: 34px minmax(0, 1fr) auto; }
+      .live { grid-template-columns: minmax(0, 1fr); gap: 8px; margin-bottom: 14px; min-height: 0; }
+      .live .tag { font-size: 14px; white-space: normal; }
+      .live .stage { font-size: 26px; }
+      .live .invite { font-size: 15px; }
+      .live .score { text-align: left; font-size: 40px; }
+      .replaying:not(.side-turn) .grid > div:last-child { display: block; }
+      .replaying.side-turn #highlight { display: block; }
+      #highlight canvas { height: auto; aspect-ratio: 4 / 3; }
+      #latest li { white-space: normal; }
+      .panel.event { margin-top: 14px; }
+      .rec { text-align: center; padding: 0 16px; }
+    }
+    /* a phone on its side: the page scrolls instead of cutting the lower panels off */
+    @media (max-height: 500px) {
+      .wrap { padding-bottom: 40px; }
+      #highlight canvas { height: auto; aspect-ratio: 4 / 3; }
+    }
+    /* on a phone the hint sits under the last panel instead of floating over it */
+    @media (max-width: 700px), (max-height: 500px) {
+      .fs-hint { position: static; text-align: center; margin: -24px 0 16px; }
+    }
+    .fs-hint.none { display: none; }
   </style>
 </head>
 <body>
@@ -648,6 +681,9 @@
       if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
     });
     document.addEventListener("fullscreenchange", () => el("fs-hint").classList.toggle("hidden", !!document.fullscreenElement));
+    // a phone: "Tap", and no hint at all where the browser has no fullscreen (an iPhone)
+    if (!document.fullscreenEnabled) el("fs-hint").classList.add("none");
+    else if (matchMedia("(pointer: coarse)").matches) el("fs-hint").textContent = "Tap anywhere for fullscreen";
     idle();
     setInterval(() => render(), 5000); // safety net if a message is ever missed
     setInterval(() => { el("clock").textContent = new Date().toLocaleTimeString("en-US"); }, 1000);
