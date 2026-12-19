@@ -5,6 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>My SKY LIMIT skill card</title>
   <meta name="theme-color" content="#14213D">
+  <!-- a link preview in a messenger: the card itself lives after "#", which previews never read, so a sample card stands in -->
+  <meta name="description" content="A SKY LIMIT skill card: three reflex tests in 80 seconds. Play it and try to beat the score.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="SKY LIMIT">
+  <meta property="og:title" content="My SKY LIMIT skill card">
+  <meta property="og:description" content="Three reflex tests in 80 seconds. Can you beat this score?">
+  <meta property="og:image" content="https://hanoul823.github.io/sky-limit/assets/og-card.png">
+  <meta property="og:image:width" content="600">
+  <meta property="og:image:height" content="750">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
   <style>
     @font-face { font-family: "Chakra Petch"; font-weight: 700 900; src: url("assets/fonts/ChakraPetch-Bold.ttf") format("truetype"); }
@@ -20,6 +30,14 @@
     .ghost { background: rgba(255,255,255,0.1); color: #fff; }
     p { color: rgba(255,255,255,0.65); font-size: 14px; line-height: 1.5; }
     .err { padding: 60px 10px; }
+    #card { cursor: zoom-in; }
+    /* the card at full screen size, so the small print on a phone can be read; any tap closes it */
+    #zoom { position: fixed; inset: 0; z-index: 5; background: rgba(5,10,22,0.96); overflow: auto; cursor: zoom-out; }
+    #zoom[hidden] { display: none; }
+    /* bigger than the screen (a finger drags it around), up to the card's own 1080 px */
+    #zoom img { display: block; width: min(1080px, 100vw); margin: 0 auto; }
+    @media (orientation: portrait) { #zoom img { width: min(1080px, 175vw); } }
+    #zoom span { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); background: rgba(11,20,40,0.85); border-radius: 10px; padding: 8px 14px; color: rgba(255,255,255,0.75); font-size: 13px; white-space: nowrap; }
     /* a phone on its side: the card fits the screen height and the buttons sit beside it, not below the fold */
     @media (orientation: landscape) and (max-height: 600px) {
       main { max-width: none; min-height: 100dvh; box-sizing: border-box; padding: 12px; display: flex; align-items: center; justify-content: center; gap: 24px; }
@@ -41,6 +59,7 @@
       </div>
       <p>Your card is built from the link itself. Nothing about you is stored on a server.</p>
     </div>
+    <div id="zoom" hidden><img alt="Your skill card, full size"><span>Drag to look around · tap to close</span></div>
   </main>
   <script type="module">
     import { parseCard, playerType, placeText, statText } from "./js/profile.js";
@@ -157,25 +176,56 @@
       await document.fonts.load('700 40px "Chakra Petch"').catch(() => {});
       draw(data);
       const fileName = `skylimit-${data.initials}-${data.total}.png`;
-      document.getElementById("save").onclick = () => {
+      const save = /** @type {HTMLButtonElement} */ (document.getElementById("save"));
+      const share = /** @type {HTMLButtonElement} */ (document.getElementById("share"));
+      // the challenge that travels with the card: the score, the rank, and where to play
+      const game = new URL("./", location.href).href;
+      const brag = `I scored ${data.total} (${rankFor(data.total).name}) in SKY LIMIT. Can you beat it?`;
+      /** @type {Blob | null} */
+      let png = null;
+      canvas.toBlob((b) => { png = b; }, "image/png");
+      const file = () => new File([/** @type {Blob} */ (png)], fileName, { type: "image/png" });
+      const canShareFile = () => !!(png && navigator.canShare && navigator.canShare({ files: [file()] }));
+
+      // On a phone the share sheet is where "Save image" to the photo library lives (a download link
+      // lands in Files on an iPhone), so Share becomes the main button there.
+      if (matchMedia("(pointer: coarse)").matches && navigator.canShare) {
+        share.textContent = "Save or share";
+        share.className = "cta";
+        save.className = "ghost";
+        save.textContent = "Download";
+        save.parentElement?.insertBefore(share, save);
+      }
+
+      save.onclick = () => {
         const a = document.createElement("a");
         a.href = canvas.toDataURL("image/png");
         a.download = fileName;
         a.click();
+        // say it worked: a download gives no sign on most phones
+        const label = save.textContent;
+        save.textContent = "Saved ✓";
+        setTimeout(() => { save.textContent = label; }, 2000);
       };
-      const share = document.getElementById("share");
       share.onclick = async () => {
-        /** @type {Blob} */
-        const blob = await new Promise((r) => canvas.toBlob((b) => r(/** @type {Blob} */ (b)), "image/png"));
-        const file = new File([blob], fileName, { type: "image/png" });
-        if (navigator.canShare && navigator.canShare({ files: [file] })) {
-          await navigator.share({ files: [file], text: "My SKY LIMIT skill card" }).catch(() => {});
+        if (canShareFile()) {
+          await navigator.share({ files: [file()], text: `${brag} ${game}` }).catch(() => {});
         } else if (navigator.share) {
-          await navigator.share({ url: location.href, text: "My SKY LIMIT skill card" }).catch(() => {});
+          await navigator.share({ url: location.href, text: brag }).catch(() => {});
         } else {
           share.textContent = "Use Save image";
         }
       };
+
+      const zoom = /** @type {HTMLElement} */ (document.getElementById("zoom"));
+      canvas.addEventListener("click", () => {
+        /** @type {HTMLImageElement} */ (zoom.querySelector("img")).src = canvas.toDataURL("image/png");
+        zoom.hidden = false;
+        zoom.scrollLeft = (zoom.scrollWidth - zoom.clientWidth) / 2; // open centred on the card
+        zoom.scrollTop = 0;
+      });
+      zoom.addEventListener("click", () => { zoom.hidden = true; });
+      addEventListener("keydown", (ev) => { if (ev.key === "Escape") zoom.hidden = true; });
     }
   </script>
 </body>
