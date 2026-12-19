@@ -51,6 +51,9 @@ export class TrackStage {
     this.done = false;
     /** The pro's recorded crosshair path the glider replays, or null for the day's own path. */
     this.follow = o.follow && o.follow.track.length >= 6 ? o.follow : null;
+    /** The ship's drawn nose direction (radians), eased toward its course; NaN until the first frame. */
+    this.heading = NaN;
+    this.headingAt = -Infinity;
   }
 
   /**
@@ -188,6 +191,29 @@ export class TrackStage {
   }
 
   /**
+   * Turn the ship's nose toward its course. The course is read over 180 ms and the turn is eased.
+   * Reading it frame to frame let the tremor in a pro's recorded hand wobble the nose about
+   * 11 times a second. When the ship all but stops, it keeps its heading.
+   * @param {number} now
+   */
+  steer(now) {
+    const p0 = this.pos(now - 90), p1 = this.pos(now + 90);
+    const dx = p1.x - p0.x, dy = p1.y - p0.y;
+    const dt = now - this.headingAt;
+    this.headingAt = now;
+    if (Math.hypot(dx, dy) < this.radius() * 0.15) {
+      if (Number.isNaN(this.heading)) this.heading = 0;
+      return;
+    }
+    const target = Math.atan2(dy, dx);
+    if (Number.isNaN(this.heading) || dt > 250) { this.heading = target; return; }
+    let d = target - this.heading;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    this.heading += d * Math.min(1, dt / 110);
+  }
+
+  /**
    * @param {CanvasRenderingContext2D} g
    * @param {number} _w
    * @param {number} _h
@@ -195,7 +221,7 @@ export class TrackStage {
    */
   render(g, _w, _h, now) {
     const a = this.pos(now);
-    const b = this.pos(now + 16);
+    this.steer(now);
     // short trail
     g.save();
     for (let i = 1; i <= 6; i++) {
@@ -206,7 +232,7 @@ export class TrackStage {
       g.fill();
     }
     g.restore();
-    drawGlider(g, a.x, a.y, this.radius(), Math.atan2(b.y - a.y, b.x - a.x), this.locked);
+    drawGlider(g, a.x, a.y, this.radius(), this.heading, this.locked);
     if (this.follow && this.onHand) {
       // above the lock reticle's top tick (1.5 radii plus 11 px) when the reticle sits on the ship
       drawCenteredText(g, `${this.follow.who}'S HAND`, a.x, a.y - this.radius() * 1.5 - 26, 16, "rgba(255,255,255,0.8)");
