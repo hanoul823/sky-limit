@@ -164,6 +164,8 @@ let lastMoteAt = 0;
 let lastCountTick = 0;
 
 // ---------- layout ----------
+/** Where the canvas sits, read once per resize: reading it on every move forced a layout each time (the HUD changes every frame). */
+let canvasRect = { left: 0, top: 0, width: 0, height: 0 };
 function resize() {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   W = window.innerWidth;
@@ -174,6 +176,7 @@ function resize() {
   // the picture was stretched down and a tap landed above its crosshair.
   canvas.style.width = `${W}px`;
   canvas.style.height = `${H}px`;
+  canvasRect = canvas.getBoundingClientRect();
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   if (session) session.resize(W, H);
   fitCard();
@@ -643,7 +646,7 @@ function drawCardQR(entry, place, of) {
 // ---------- input ----------
 /** @param {PointerEvent} ev */
 function toLocal(ev) {
-  const r = canvas.getBoundingClientRect();
+  const r = canvasRect;
   // in the canvas's own units, even if the page has stretched it
   return { x: (ev.clientX - r.left) * (r.width ? W / r.width : 1), y: (ev.clientY - r.top) * (r.height ? H / r.height : 1) };
 }
@@ -653,7 +656,11 @@ window.addEventListener("pointermove", (ev) => {
   // Locked, the crosshair moves by the field's scale (1 on a full 1080p screen): the same hand movement
   // crosses the same share of the field in a small window or a big one, like sensitivity in degrees in a shooter.
   const gain = fieldScale(W, H) / 1.2;
-  pointer = lock.locked() ? applyMovement(pointer, ev.movementX * gain, ev.movementY * gain, W, H) : toLocal(ev);
+  // A finger's events reach the page a frame or two after the finger moved, so in Track the crosshair
+  // trailed a fast drag. The browser's predicted point (where the finger is by now) closes that gap.
+  const predicted = ev.pointerType === "mouse" ? [] : (ev.getPredictedEvents?.() ?? []);
+  const at = predicted.length ? predicted[predicted.length - 1] : ev;
+  pointer = lock.locked() ? applyMovement(pointer, ev.movementX * gain, ev.movementY * gain, W, H) : toLocal(at);
   if (mode === "play" && session && !bot) session.pointerMove(pointer.x, pointer.y);
 });
 
