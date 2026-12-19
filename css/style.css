@@ -233,11 +233,22 @@ button.cta, .title-board h2, ol.board, .chip b, .team-pick button.team, .pills l
   .team-pick button.team { min-height: 48px; }
   .op-grid button { min-height: 44px; }
   #title .logo { -webkit-touch-callout: none; user-select: none; }
+  #op-board { display: none; }
+  .op-teams input { font-size: max(16px, 1em); } /* under 16px, iPhone zooms the page on focus */
 }
+.touch-only { display: none; }
+@media (pointer: coarse) { .touch-only { display: inline; } }
+.ini-type { position: absolute; left: 50%; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; font-size: 16px; pointer-events: none; }
+#initials-box { position: relative; }
+#title .logo { position: relative; --hold: 0; }
+/* holding the logo: a coral bar fills underneath (set from script, so it still shows with reduced motion) */
+#title .logo.holding::after { content: ""; position: absolute; left: 0; right: 0; bottom: -14px; height: 5px; border-radius: 3px; background: var(--coral);
+  transform: scaleX(var(--hold)); transform-origin: left; }
 /* a phone on its side: the result card keeps a readable size and scrolls, Save score pinned to the bottom */
 @media (max-height: 500px) and (pointer: coarse) {
   #result { overflow-y: auto; align-items: flex-start; padding: 12px 0 24px; }
   #result .card { flex: none; }
-  #initials-box .row { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; margin: 0; padding: 10px 0 12px; background: linear-gradient(to top, #0b1428 72%, rgba(11,20,40,0)); }
-  #initials-box { padding-bottom: 76px; }
+  #initials-box .row { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; margin: 0; padding: 6px 0 8px; background: linear-gradient(to top, #0b1428 72%, rgba(11,20,40,0)); }
+  #initials-box .row button { padding-top: 10px; padding-bottom: 10px; }
+  #initials-box { padding-bottom: 60px; }
 }

@@ -72,8 +72,9 @@
       </div>
 
       <div id="initials-box">
-        <div class="muted small">ENTER YOUR INITIALS</div>
+        <div class="muted small">ENTER YOUR INITIALS<span class="touch-only"> · TAP A LETTER TO TYPE</span></div>
         <div class="initials" id="initials"></div>
+        <input id="ini-type" class="ini-type" maxlength="3" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" aria-label="Type your initials">
         <div id="team-pick" class="team-pick hidden">
           <span class="muted small">PICK YOUR SIDE</span>
           <button id="team-0" class="team"></button>

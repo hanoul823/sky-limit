@@ -414,6 +414,7 @@ function showResult(sum, isDemo) {
   el("team-pick").classList.toggle("hidden", !eventCfg.teamsOn || isDemo || proRun);
   renderTeams();
   initials = [0, 0, 0];
+  iniType.value = "";
   activeSlot = 0;
   renderInitials();
   setMode("result");
@@ -497,7 +498,12 @@ function renderInitials() {
     const ch = document.createElement("div");
     ch.className = "ch";
     ch.textContent = ALPHABET[idx];
-    ch.onclick = () => { activeSlot = i; renderInitials(); };
+    ch.onclick = () => {
+      activeSlot = i;
+      renderInitials();
+      // a phone has no keyboard until a text field has the focus: tapping a letter brings it up
+      if (TOUCH.matches) { iniType.value = ""; activeSlot = 0; renderInitials(); iniType.focus(); }
+    };
     const down = document.createElement("button");
     down.textContent = "▼";
     down.setAttribute("aria-label", `Previous letter for slot ${i + 1}`);
@@ -697,14 +703,48 @@ function pickTeam(i) {
 el("team-0").addEventListener("click", () => pickTeam(0));
 el("team-1").addEventListener("click", () => pickTeam(1));
 
+// Initials typed on a phone's keyboard, through a hidden text field (the letters above stay the display).
+const TOUCH = window.matchMedia("(pointer: coarse)");
+const iniType = /** @type {HTMLInputElement} */ (el("ini-type"));
+iniType.addEventListener("input", () => {
+  const chars = [...iniType.value.toUpperCase()].filter((c) => ALPHABET.includes(c)).slice(0, 3);
+  iniType.value = chars.join("");
+  chars.forEach((c, i) => { initials[i] = ALPHABET.indexOf(c); });
+  activeSlot = Math.min(2, chars.length);
+  lastInputAt = performance.now();
+  renderInitials();
+});
+iniType.addEventListener("keydown", (ev) => {
+  ev.stopPropagation(); // the letters arrive through "input"; the game's own key handler would count them twice
+  if (ev.key === "Enter") {
+    iniType.blur();
+    saveScore(initials.map((i) => ALPHABET[i]).join(""));
+  }
+});
+// Leaderboard windows and fullscreen do nothing on a phone, so the menu leaves them out there.
+if (!document.fullscreenEnabled) el("op-full").style.display = "none";
+
 // Staff at a phone or tablet booth have no keyboard: holding the logo for 2 s opens the operator menu.
 const logo = /** @type {HTMLElement} */ (document.querySelector("#title .logo"));
 let logoHold = 0, logoHeld = false;
-logo.addEventListener("pointerdown", () => {
+let logoTick = 0;
+function endLogoHold() {
   clearTimeout(logoHold);
-  logoHold = window.setTimeout(() => { logoHeld = true; openOperator(); }, 2000);
+  clearInterval(logoTick);
+  logo.classList.remove("holding");
+  logo.style.removeProperty("--hold");
+}
+logo.addEventListener("pointerdown", () => {
+  endLogoHold();
+  const start = performance.now();
+  // after a quarter second a bar fills under the logo, so staff can see the hold is counting
+  logoTick = window.setInterval(() => {
+    const k = (performance.now() - start - 250) / 1750;
+    if (k > 0) { logo.classList.add("holding"); logo.style.setProperty("--hold", Math.min(1, k).toFixed(3)); }
+  }, 40);
+  logoHold = window.setTimeout(() => { endLogoHold(); logoHeld = true; openOperator(); }, 2000);
 });
-for (const type of ["pointerup", "pointercancel", "pointerleave"]) logo.addEventListener(type, () => clearTimeout(logoHold));
+for (const type of ["pointerup", "pointercancel", "pointerleave"]) logo.addEventListener(type, endLogoHold);
 logo.addEventListener("contextmenu", (ev) => ev.preventDefault());
 el("title").addEventListener("click", () => {
   if (logoHeld) { logoHeld = false; return; } // the release after the hold is not a tap to start
