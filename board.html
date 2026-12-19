@@ -86,6 +86,7 @@
     .live .score small { display: block; font-size: 16px; color: var(--muted); letter-spacing: 0.12em; }
     /* The replay sits between the top 10 and the side panels, so it never pushes a row off the screen. */
     #highlight canvas { display: block; width: 100%; height: 44vh; border-radius: 12px; background: #0b1428; }
+    #highlight-note { margin-top: 4px; font-size: clamp(14px, 1.8vh, 18px); color: var(--muted); }
     #highlight-caption { margin-top: 12px; font-family: var(--display), sans-serif; font-weight: 700; font-size: clamp(18px, 2.8vh, 30px); }
     .replaying .wrap { max-width: 1720px; }
     .replaying .grid { grid-template-columns: minmax(390px, 1fr) minmax(0, 1.5fr) minmax(310px, 0.85fr); gap: 24px; }
@@ -126,6 +127,7 @@
         <h2 id="highlight-title">TRACK HIGHLIGHT</h2>
         <canvas id="highlight-canvas" aria-label="Replay of today's leading Track run"></canvas>
         <div id="highlight-caption"></div>
+        <div id="highlight-note"></div>
       </section>
       <div>
         <section class="panel" id="alltime-panel">
@@ -298,6 +300,7 @@
         trail = [];
         lastCalmChaseDrawAt = -Infinity;
         el("highlight-title").textContent = "LIVE · TRACK";
+        el("highlight-note").textContent = "";
         el("highlight").classList.remove("hidden");
         document.body.classList.add("replaying");
         chaseFrame = requestAnimationFrame(drawChase);
@@ -400,9 +403,11 @@
         rng: mulberry32(stageSeed(ghost.seed, 2)), now: 0, w: width, h: height,
         durationMs: duration, hard: ghost.hard,
       });
+      highlightStage.drawScale = 1.7; // the replay is zoomed out: a bigger ship reads from across the booth
       highlightStartedAt = performance.now();
       el("highlight-title").textContent = "TRACK HIGHLIGHT";
       el("highlight-caption").textContent = `${ps ? "BEAT THE PRO · " : "TODAY'S #1 · "}${ghost.initials} · ${ghost.total}`;
+      el("highlight-note").textContent = `Dashed ring: ${ghost.initials}'s crosshair. Line: the starship's path.`;
       el("highlight").classList.remove("hidden");
       document.body.classList.add("replaying");
       drawHighlight(highlightStartedAt);
@@ -440,14 +445,24 @@
       g.save();
       g.translate(left, top);
       g.scale(scale, scale);
+      // The whole 25 s path is only a faint guide; the last 3 s are drawn bright so the motion reads.
       g.beginPath();
       for (let i = 0; i <= 320; i++) {
         const p = highlightStage.pos(duration * i / 320);
         if (i === 0) g.moveTo(p.x, p.y); else g.lineTo(p.x, p.y);
       }
-      g.strokeStyle = "rgba(142,197,255,0.35)";
+      g.strokeStyle = "rgba(142,197,255,0.12)";
       g.lineWidth = 2 * dpr / scale;
       g.stroke();
+      g.lineCap = "round";
+      for (let i = 0; i < 30; i++) {
+        const t1 = stageTime - i * 100, t0 = t1 - 100;
+        if (t0 < 0) break;
+        const a = highlightStage.pos(t1), b = highlightStage.pos(t0);
+        g.strokeStyle = `rgba(142,197,255,${0.6 * (1 - i / 30)})`;
+        g.lineWidth = 3 * dpr / scale;
+        g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke();
+      }
       highlightStage.render(g, width, height, stageTime);
       g.restore();
       // The ring and the initials keep a readable size however far the replay is zoomed out.
@@ -455,11 +470,22 @@
       if (p) {
         g.save();
         g.translate(left + p.x * scale, top + p.y * scale);
-        g.scale(1.5 * dpr, 1.5 * dpr);
+        g.scale(2.1 * dpr, 2.1 * dpr);
         // near the right edge the initials go on the left of the ring, so they are never cut off
-        drawGhostCrosshair(g, 0, 0, highlightGhost.initials, left + p.x * scale > canvas.width - 110 * dpr);
+        drawGhostCrosshair(g, 0, 0, highlightGhost.initials, left + p.x * scale > canvas.width - 140 * dpr);
         g.restore();
       }
+      // how far into the 25 s stage the replay is
+      const pad = 16 * dpr, barH = 6 * dpr, barY = canvas.height - pad - barH;
+      g.fillStyle = "rgba(255,255,255,0.16)";
+      g.fillRect(pad, barY, canvas.width - pad * 2, barH);
+      g.fillStyle = "#8EC5FF";
+      g.fillRect(pad, barY, (canvas.width - pad * 2) * (stageTime / duration), barH);
+      g.font = `700 ${Math.round(15 * dpr)}px "Chakra Petch", sans-serif`;
+      g.textAlign = "right";
+      g.textBaseline = "bottom";
+      g.fillStyle = "rgba(255,255,255,0.75)";
+      g.fillText(`${Math.floor(stageTime / 1000)} s / ${Math.round(duration / 1000)} s`, canvas.width - pad, barY - 6 * dpr);
       highlightFrame = requestAnimationFrame(drawHighlight);
     }
     function refreshHighlightMotion() {

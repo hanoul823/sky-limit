@@ -57,6 +57,8 @@ export class TrackStage {
     /** For the drawing only: how fast the ship flies (0..1) and how hard it rolls into a turn (-1..1). */
     this.thrust = 0;
     this.bank = 0;
+    /** Drawing size against the hit radius; the board's zoomed-out replay draws the ship bigger. */
+    this.drawScale = 1;
   }
 
   /**
@@ -237,7 +239,7 @@ export class TrackStage {
     // coral while you're off it and mint while you hold the lock
     g.save();
     g.lineCap = "butt"; // round caps overlap and bead where the faded segments meet
-    const r = this.radius(), steps = 12;
+    const r = this.radius() * this.drawScale, steps = 12;
     let prev = a;
     for (let i = 1; i <= steps; i++) {
       const p = this.pos(now - i * 30), k = 1 - i / (steps + 1);
