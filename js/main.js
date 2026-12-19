@@ -69,7 +69,24 @@ const lock = pointerLock(canvas, params.get("lock") !== "0");
 // a tablet browser) a locked pointer sends every tap to the hidden mouse position instead of the finger.
 let lastPointerType = "mouse";
 window.addEventListener("pointerdown", (ev) => { lastPointerType = ev.pointerType; }, true);
-const fingerInput = () => lastPointerType === "touch" || lastPointerType === "pen" || window.matchMedia("(pointer: coarse)").matches;
+const COARSE = window.matchMedia("(pointer: coarse)");
+const fingerInput = () => lastPointerType === "touch" || lastPointerType === "pen" || COARSE.matches;
+/** @param {string} t a line for the player: a finger taps rather than clicks */
+const forFinger = (t) => (fingerInput() ? t.replace(/\bClick/g, "Tap").replace(/\bclicked/g, "tapped").replace(/\bclick\b/g, "tap") : t);
+
+// The screen stays on through a run: a phone set to dim after 30 s would darken in the middle of Track.
+/** @type {any} */
+let wakeLock = null;
+/** @param {boolean} on */
+function keepScreenOn(on) {
+  const api = /** @type {any} */ (navigator).wakeLock;
+  if (on && !wakeLock && api) {
+    api.request("screen").then((/** @type {any} */ l) => { wakeLock = l; }).catch(() => {});
+  } else if (!on && wakeLock) {
+    wakeLock.release().catch(() => {});
+    wakeLock = null;
+  }
+}
 const resultCard = /** @type {HTMLElement} */ (document.querySelector("#result .card"));
 
 const settings = {
@@ -165,6 +182,7 @@ resize();
 /** @param {Mode} m */
 function setMode(m) {
   mode = m;
+  if (m !== "play") keepScreenOn(false);
   modeAt = performance.now();
   if (m === "title") closeOperatorOnTitle(op, m);
   el("title").classList.toggle("hidden", m !== "title");
@@ -310,6 +328,7 @@ function startRun(withBot = false) {
   if (!bot) {
     music.start();
     if (!fingerInput()) lock.request();
+    keepScreenOn(true);
   }
 }
 
@@ -379,7 +398,7 @@ function showResult(sum, isDemo) {
     moment: null,
     pro: "",
   };
-  el("res-coach-t").textContent = tipText(lastProfile.tip);
+  el("res-coach-t").textContent = forFinger(tipText(lastProfile.tip));
   demoResult = isDemo;
   el("res-rank").textContent = sum.rank;
   el("res-total").textContent = "0";
@@ -651,6 +670,8 @@ canvas.addEventListener("pointerdown", (ev) => {
  */
 function feedback(outcome, x, y) {
   shotAt = performance.now();
+  // a short buzz under the finger on a hit (Android; other phones ignore it)
+  if (outcome === "hit" && lastPointerType === "touch") navigator.vibrate?.(12);
   const st = session?.stage;
   if (outcome === "hit") {
     if (st instanceof FlickStage) {
@@ -1330,7 +1351,7 @@ function frame() {
     const fire = Math.max(0, 1 - (now - shotAt) / RECOIL_MS) * MOTION.pace;
     const aim = bot ?? pointer;
     const st = session.stage;
-    if (session.phase === "play" && st instanceof TrackStage) drawLockReticle(g, aim.x, aim.y, st.radius(), st.locked, Math.max(0, 1 - (now - slipAt) / SLIP_MS));
+    if (session.phase === "play" && st instanceof TrackStage) drawLockReticle(g, aim.x, aim.y, st.radius() * (!bot && fingerInput() ? 1.6 : 1), st.locked, Math.max(0, 1 - (now - slipAt) / SLIP_MS));
     else drawCrosshair(g, aim.x, aim.y, fire);
     fx.renderFlash(g);
     if (session.phase === "finished") finishRun();

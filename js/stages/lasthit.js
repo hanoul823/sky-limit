@@ -132,7 +132,9 @@ export class LastHitStage {
 
   /** @param {Drone} d */
   pos(d) {
-    return { x: d.fx * this.w, y: 110 + d.fy * (this.h - 110) * 0.92 };
+    // a phone held upright has a tall, narrow lane: the drones sit lower, nearer the thumbs
+    const fy = this.h > this.w * 1.2 && this.w < 640 ? 0.12 + d.fy * 0.92 : d.fy * 0.92;
+    return { x: d.fx * this.w, y: 110 + fy * (this.h - 110) };
   }
 
   /**

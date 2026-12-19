@@ -202,7 +202,7 @@ button.cta, .title-board h2, ol.board, .chip b, .team-pick button.team, .pills l
   .hud-right { grid-area: info; }
   .hud-bar { grid-area: bar; }
   .seg-icon { width: 16px; height: 16px; }
-  .hud-best { top: 70px; }
+  .hud-best { top: 78px; }
 }
 /* a short window (a laptop at the booth): the operator menu keeps Close on screen */
 @media (max-height: 720px) {
