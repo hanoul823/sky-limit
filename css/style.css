@@ -190,10 +190,18 @@ button.cta, .title-board h2, ol.board, .chip b, .team-pick button.team, .pills l
 }
 /* a phone held upright: no room between the stage name and the score, so the three bars get their own row */
 @media (max-width: 600px) {
-  .hud { grid-template-columns: max-content 1fr; grid-template-areas: "left right" "bar bar"; row-gap: 6px; height: auto; padding: 12px 16px 14px; }
-  .hud-left { grid-area: left; }
-  .hud-right { grid-area: right; }
+  .hud { grid-template-columns: max-content 1fr; grid-template-areas: "stage info" "bar bar"; row-gap: 6px; height: auto; padding: 12px 16px 14px; }
+  .hud-left { grid-area: stage; }
+  .hud-right { grid-area: info; }
   .hud-bar { grid-area: bar; }
   .seg-icon { width: 16px; height: 16px; }
   .hud-best { top: 70px; }
+}
+/* a short window (a laptop at the booth): the operator menu keeps Close on screen */
+@media (max-height: 720px) {
+  dialog#operator { padding: 14px 22px; }
+  dialog#operator > p.muted.small:first-of-type { margin: 2px 0 0; }
+  .op-grid { gap: 7px; margin-top: 10px; }
+  .op-grid button { padding: 7px 12px; }
+  .op-grid button.cta { padding: 9px 20px; font-size: 18px; }
 }

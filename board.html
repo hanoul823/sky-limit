@@ -15,16 +15,17 @@
     header .logo { font-size: clamp(44px, 6.5vh, 72px); }
     .clock { font-size: 22px; color: var(--muted); text-align: right; }
     .grid { display: grid; grid-template-columns: 1.6fr 1fr; gap: 28px; }
-    .panel { background: var(--panel); border-radius: 20px; padding: 24px 28px; }
-    .panel h2 { margin: 0 0 14px; color: var(--sky); letter-spacing: 0.14em; font-size: 20px; }
+    /* a shade lighter than the page and a hairline edge, so panels low on the screen don't melt into the dark */
+    .panel { background: rgba(24,38,70,0.62); border: 1px solid rgba(255,255,255,0.06); border-radius: 20px; padding: clamp(14px, 2.4vh, 24px) 28px; }
+    .panel h2 { margin: 0 0 clamp(8px, 1.4vh, 14px); color: var(--sky); letter-spacing: 0.14em; font-size: 20px; }
     #today li { font-size: clamp(18px, 2.8vh, 34px); padding: clamp(2px, 0.6vh, 10px) 0; grid-template-columns: 54px 200px 1fr; }
     #today li:nth-child(1) .pts { color: #ffd36b; }
-    li.empty { display: block; } /* one line of text, not squeezed into the rank column */
+    #today li.empty, #alltime li.empty { display: block; } /* one line of text, not squeezed into the rank column */
     #alltime li { font-size: 24px; }
     #latest { font-size: clamp(16px, 2.2vh, 22px); min-height: 1.4em; color: var(--mint); margin-top: clamp(6px, 1.2vh, 16px); }
     .flash { animation: flash 1.2s ease-out; }
     @keyframes flash { from { background: rgba(124,242,198,0.35); } to { background: transparent; } }
-    .stat { font-size: 46px; font-weight: 900; }
+    .stat { font-size: clamp(34px, 4.6vh, 46px); font-weight: 900; line-height: 1.1; }
     .stat, .stage, .tag, .score, .pts, .ini, .rec .big, .rec .who, .tug-names b, .pro-line { font-family: var(--display), sans-serif; }
     .panel.event { margin-top: clamp(12px, 2.5vh, 28px); }
     #alltime-panel.hidden + .panel.event:not(.hidden), #alltime-panel.hidden + .hidden + .panel.event:not(.hidden) { margin-top: 0; }
@@ -51,7 +52,8 @@
     @keyframes fall { to { transform: translateY(110vh) rotate(720deg); } }
     .live { display: grid; grid-template-columns: 1.2fr 1.4fr 0.9fr; gap: 28px; align-items: center; margin-bottom: clamp(12px, 2.5vh, 28px); min-height: clamp(90px, 12vh, 132px); }
     .live .tag { font-size: 18px; font-weight: 900; letter-spacing: 0.16em; color: var(--coral); white-space: nowrap; }
-    .live.idle .bar { visibility: hidden; }
+    .live.idle { grid-template-columns: 1fr; }
+    .live.idle > div:not(:first-child) { display: none; }
     .live .tag.idle { color: var(--muted); }
     .live .stage { font-size: clamp(28px, 3.7vh, 40px); font-weight: 900; margin-top: 4px; }
     .live .bar { height: 14px; background: rgba(255,255,255,0.15); border-radius: 8px; overflow: hidden; }

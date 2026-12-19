@@ -783,7 +783,7 @@ el("op-csv").onclick = () => {
   const blob = new Blob([board.toCSV()], { type: "text/csv" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = `skylimit-scores-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.download = `skylimit-scores-${dayOf(Date.now())}.csv`; // the booth's own date, not UTC's
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
