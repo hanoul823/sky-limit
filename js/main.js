@@ -11,7 +11,7 @@ import { Fx } from "./fx.js";
 import { Bot } from "./bot.js";
 import { mulberry32, range } from "./rng.js";
 import { AIM, COLORS, GOLD, MOTION, DISPLAY, drawCenteredText, drawCrosshair, drawLockReticle, drawStageIcon, drawEnemy, drawAlly, drawDrone, drawGlider, drawRadar, drawGhostCrosshair } from "./draw.js";
-import { playerType, statTopPct, statText, crowdAverage, paceRank, cardUrl, placeAmong, placeText } from "./profile.js";
+import { playerType, statTopPct, statText, crowdAverage, paceRank, cardUrl, placeAmong, placeText, MAKER_RUN, makerLine } from "./profile.js";
 import { applyMovement, pointerLock } from "./input.js";
 import { setupOffline } from "./offline.js";
 import { daySeed } from "./course.js";
@@ -276,6 +276,8 @@ function boardTags(e) {
 function renderTitleBoard() {
   const runSettings = boardRunSettings();
   fillBoard(el("title-top"), board.topToday(5, runSettings));
+  const empty = el("title-top").querySelector("li.empty");
+  if (empty && !settings.hard) empty.textContent = `No runs yet. Beat the maker's ${MAKER_RUN.total}!`;
   const today = board.today(runSettings);
   /** @type {[string, string, string][]} label, detail, style */
   const chips = [];
@@ -302,7 +304,12 @@ function renderTitleBoard() {
 // ---------- run lifecycle ----------
 function startRun(withBot = false) {
   sfx.unlock();
-  if (params.get("kiosk") === "1" && !document.fullscreenElement) {
+  // A run on a computer plays full screen. Shrinking the browser window made the course look easier, and
+  // where a browser refuses the pointer lock nothing else evens that out. One screen size per monitor
+  // also gives the lock its best chance. A finger stays put: a phone already fills its screen.
+  if (!document.fullscreenElement && (params.get("kiosk") === "1" || (!withBot && !fingerInput() && params.get("fs") !== "0"))) {
+    // the lock goes first: entering full screen uses up the click, and the lock needs one too
+    if (!withBot && !fingerInput()) lock.request();
     document.documentElement.requestFullscreen?.().catch(() => {});
   }
   if (params.get("board") === "2" && !boardOpened && !withBot) void openBoard(true);
@@ -323,7 +330,8 @@ function startRun(withBot = false) {
   lastHudBest = "";
   setHudBest(proRun ? "PRO RUN · FANS WILL RACE THIS ONE"
     : ghost ? `${racingPro ? "BEAT THE PRO" : "RACING"} ${ghost.initials} · ${ghost.total}`
-    : today.best ? `TODAY'S BEST  ${today.best.initials} · ${today.best.total}` : "NO SCORE YET TODAY · SET THE BAR");
+    : today.best ? `TODAY'S BEST  ${today.best.initials} · ${today.best.total}`
+    : settings.hard ? "NO SCORE YET TODAY · SET THE BAR" : `MAKER'S RUN  ${MAKER_RUN.initials} · ${MAKER_RUN.total}`);
   if (!bot) health.runs++;
   fx.clear();
   lastIntroSecond = -1;
@@ -439,7 +447,8 @@ function showResult(sum, isDemo) {
   const moment = momentText(lastProfile.moment, proName(lastProfile.pro));
   el("res-beat").textContent = isDemo
     ? `DEMO RUN · ${TOUCH.matches ? "Tap" : "Click"} to play`
-    : (pl.of > 1 ? placeText(pl.place, pl.of, "today") : "First run of the day. Set the bar!") + (proLine ? `\n${proLine.slice(3)}` : "");
+    : (pl.of > 1 ? placeText(pl.place, pl.of, "today") : "First run of the day.")
+      + (proLine ? `\n${proLine.slice(3)}` : settings.hard ? "" : `\n${makerLine(sum.total)}`);
   const momentEl = el("res-moment");
   const tag = document.createElement("b");
   tag.textContent = "YOUR MOMENT";
@@ -1304,6 +1313,7 @@ async function openBoard(auto = false) {
 if (window.matchMedia("(pointer: coarse)").matches) {
   el("start-btn").textContent = "Tap to start";
   el("pill-input").textContent = "Touch works · mouse is best"; // a phone visitor shouldn't read "not for you"
+  el("start-note").textContent = "Your score is ranked against everyone who played on this device today.";
 }
 
 // The stage pictures on the title pills and the result tiles: a drone, a monster, a starship.

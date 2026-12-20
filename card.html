@@ -46,6 +46,15 @@
       .side .row { flex-direction: column; align-items: stretch; margin-top: 0; }
       .side p { font-size: 13px; }
     }
+    /* a computer screen: the card fills the height, with the buttons beside it */
+    @media (min-width: 1000px) and (min-height: 601px) {
+      main { max-width: none; min-height: 100dvh; box-sizing: border-box; padding: 24px; display: flex; align-items: center; justify-content: center; gap: 40px; }
+      canvas { width: auto; height: min(1350px, calc(100dvh - 48px)); flex: none; }
+      .side { flex: 0 1 300px; }
+      .side .row { flex-direction: column; align-items: stretch; margin-top: 0; gap: 12px; }
+      .side .row > * { font-size: 19px; padding: 16px 22px; }
+      .side p { font-size: 15px; }
+    }
   </style>
 </head>
 <body>

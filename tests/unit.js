@@ -288,7 +288,7 @@ export const tests = [
 
 // ---------- polish features (A/B/C) ----------
 import { gfMul, rsDivisor, rsRemainder, formatBits, versionBits, encodeQR, decodeQR, dataCodewords, alignmentPositions } from "../js/qr.js";
-import { playerType, statTopPct, statText, crowdAverage, paceRank, cardUrl, parseCard, PLAYER_TYPES, placeAmong, placeText } from "../js/profile.js";
+import { playerType, statTopPct, statText, crowdAverage, paceRank, cardUrl, parseCard, PLAYER_TYPES, placeAmong, placeText, MAKER_RUN, makerLine } from "../js/profile.js";
 import { applyMovement } from "../js/input.js";
 import { fieldScale } from "../js/config.js";
 import { Fx, MAX_PARTICLES } from "../js/fx.js";
@@ -449,6 +449,9 @@ tests.push(
     eq(JSON.stringify(placeAmong(1500, [2000, 1800, 1500, 900])), JSON.stringify({ place: 3, of: 5 }), "ties share the better place");
     eq(placeText(1, 1, "today"), "First player today");
     eq(placeText(4, 4, "today"), "#4 of 4 players today");
+    eq(makerLine(MAKER_RUN.total + 1), `You beat the maker's ${MAKER_RUN.total}!`, "a score over the maker's run beats it");
+    eq(makerLine(MAKER_RUN.total), `0 short of the maker's ${MAKER_RUN.total}.`, "a tie does not beat it");
+    eq(makerLine(2000, { initials: "ABC", total: 2377 }), "377 short of the maker's 2377.");
   }],
 
   ["window size does not change the difficulty", () => {

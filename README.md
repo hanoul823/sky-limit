@@ -78,7 +78,8 @@ After you save, a QR code links to `card.html`, which redraws the card on your p
 - **Always know where you are.** The top bar has one segment per stage, each with its picture, and the current one blinks with soft ticks in its last three seconds.
 - **Resets itself.** A run left idle for 15 s returns to the title. An unsaved result is saved after 25 s with blank initials, and the saved screen returns to the title after 15 s, enough time to scan the QR code.
 - **Public-screen safe initials.** Three characters, A–Z and 0–9, with a blocklist for offensive combos.
-- **Any window size plays the same.** A playtester found a maximized browser harder than a small window: targets followed the screen's height and the gaps its width. Targets now follow the window's diagonal, and with the mouse locked the crosshair moves by the same scale, so the same hand movement crosses the field in any window. The booth's full 1080p screen keeps its sizes.
+- **A score to beat on day one.** Someone trying the game at home finds an empty board. Until the first run is saved, the title, the bar above the game and the result screen show the maker's own first run (KHW · 2377) as the score to beat.
+- **Any window size plays the same.** A playtester found a maximized browser harder than a small window: targets followed the screen's height and the gaps its width. Targets now follow the window's diagonal, and with the mouse locked the crosshair moves by the same scale, so the same hand movement crosses the field in any window. The booth's full 1080p screen keeps its sizes. The same playtester still found the small window easier, so a run with the mouse now starts full screen. On one monitor everyone plays the same size. Full screen also gives the mouse lock its best chance in browsers that refuse it in a window. Phones stay as they are.
 - **Phones and touch screens.** A finger aims where it lands: the pointer lock a two-monitor booth needs for the mouse is skipped for touch. On a phone held upright the stage intros stack the pictures under the title, and the Last Hit drones sit lower near the thumbs. On its side, the title and today's top 5 sit side by side. The hints and coach say *Tap*. Added to the home screen, the game opens full screen with its own icon. In Track the crosshair rides a little above the finger, so the starship stays in view, and the lock reaches as far as the larger reticle is drawn. A hit gives a short buzz on Android, and the screen stays on through a run.
 - **Operator menu** (Ctrl+Shift+O, or hold the title logo for 2 seconds on a touch screen, while a bar fills under it): sound, music, normal/hard difficulty, attract-mode demo, pro run, team battle and team names, CSV export, clear today's scores.
 - **Feedback you can feel.** Hit sparks, screen shake on mistakes, a hit sound that climbs with your streak, a "5 IN A ROW" call with a rising chime every five, a coral flash when a track lock slips, and a synthesized background track.
@@ -86,7 +87,7 @@ After you save, a QR code links to `card.html`, which redraws the card on your p
 
 URL options:
 
-- `?kiosk=1` goes full screen on the first click.
+- `?kiosk=1` goes full screen on the first click, even for the demo. `?fs=0` keeps a mouse run in the window.
 - `?board=2` opens the leaderboard on the second screen at the first click.
 - `?hard=1` starts in hard mode.
 - `?demo=1` turns on attract mode.

@@ -157,6 +157,20 @@ function parseTeam(raw) {
 }
 
 /**
+ * A score to beat before anyone has played today. Someone trying the game at home finds an empty board,
+ * so the maker's own first run (normal difficulty) stands in as the bar.
+ */
+export const MAKER_RUN = Object.freeze({ initials: "KHW", total: 2377 });
+
+/**
+ * @param {number} total
+ * @param {{ initials: string, total: number }} [maker]
+ */
+export function makerLine(total, maker = MAKER_RUN) {
+  return total > maker.total ? `You beat the maker's ${maker.total}!` : `${maker.total - total} short of the maker's ${maker.total}.`;
+}
+
+/**
  * Human wording for a place.
  * @param {number} place
  * @param {number} of
