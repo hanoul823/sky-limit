@@ -13,7 +13,8 @@ export const INTRO_MS = 2200;
  * A breath between stages: the stage just played shows its score before the next intro starts. A player testing the game
  * felt the jump from flicking straight into the Track intro was too sudden.
  */
-export const CLEAR_MS = 1000;
+// 1.8 s: at 1 s the score had barely finished counting up before it faded (playtest).
+export const CLEAR_MS = 1800;
 
 /**
  * One player's run: intro card → stage → intro card → stage … → finished.

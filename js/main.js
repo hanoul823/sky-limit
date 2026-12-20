@@ -1094,8 +1094,9 @@ function drawStageClear(s, t) {
   if (!last || !Prev) return;
   const k = Math.max(0.45, Math.min(1, W / 1150, (H - 134) / 440));
   const pop = 1 - Math.pow(1 - Math.min(1, t / 220), 3);
-  const fade = Math.min(1, (CLEAR_MS - t) / 180);
-  const shown = Math.round(last.score * Math.min(1, t / 550));
+  // counts up fast, then the full score holds for over a second before it fades
+  const fade = Math.min(1, (CLEAR_MS - t) / 200);
+  const shown = Math.round(last.score * Math.min(1, t / 400));
   g.save();
   g.globalAlpha = Math.max(0, fade);
   g.fillStyle = "rgba(11,20,40,0.55)";
