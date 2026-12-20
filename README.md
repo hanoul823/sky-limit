@@ -23,7 +23,7 @@ Built for Category 3 (Event Mini Game) of the Cloud9 x JetBrains "Sky's The Limi
 | The brief asks for | SKY LIMIT |
 |---|---|
 | A session under 3 minutes | 85 s from the first click to the result, in each of 1,000 simulated runs |
-| Simple controls, no tutorial | Mouse only. Each stage opens with a one-line instruction, and after a stage its score holds for under two seconds before the next one |
+| Simple controls, no tutorial | Mouse only. Each stage opens with a one-line instruction, and Last Hit's intro acts its rule out. After a stage its score holds for under two seconds before the next one |
 | Resets cleanly between players | Idle runs return to the title after 15 s, unsaved results save themselves after 25 s, and the next player starts from a clean screen |
 | Stays responsive during sustained use | 1,000 back-to-back runs with 0 failures, no growth in memory, and a frame-rate readout in the operator menu |
 | A useful gamer skill | Last-hit timing, flick accuracy and tracking, each scored 0–1000, plus one coaching tip per run |
@@ -32,8 +32,8 @@ Built for Category 3 (Event Mini Game) of the Cloud9 x JetBrains "Sky's The Limi
 
 ## The run
 
-1. **Last Hit** (20 s). Waves of four drones lose health on their own. When a drone's bar turns gold it is low enough for your hit: click it before the window closes or the lane takes it. Clicking a drone before its bar turns gold costs 30 points. The score counts how many drones you took and how fast you clicked after the gold appeared, and the windows get shorter with each wave. It still measures reaction time, with a cue that MOBA players already know.
-2. **Flick** (30 s). Targets peek out from behind three cover panels and slide back after a moment. Hit the spiky one-eyed space monsters and leave the blue allies alone: a person with both hands up, the "don't shoot" figure of a shooting range. Targets shrink and expire faster as the stage goes on.
+1. **Last Hit** (20 s). Waves of four drones lose health on their own. When a drone's bar turns gold it is low enough for your hit: click it before the window closes or the lane takes it. Clicking a drone before its bar turns gold costs 30 points. The score counts how many drones you took and how fast you clicked after the gold appeared, and the windows get shorter with each wave. It still measures reaction time, with a cue that MOBA players already know. Three of four playtesters didn't know what to do here at first, so the stage intro acts the rule out: a crosshair waits beside a draining bar, then clicks the moment it turns gold.
+2. **Flick** (30 s). Targets peek out from behind three cover panels and slide back after a moment. Hit the spiky one-eyed space monsters and leave the blue allies alone: a person with both hands up, the "don't shoot" figure of a shooting range. Targets shrink and expire faster as the stage goes on. A click counts out to the ring around a target (1.35 target radii), after a playtester found the edge of the monster too easy to miss.
 3. **Track** (25 s). Keep the crosshair on a starship that speeds up and changes direction. On a Beat the Pro day the starship flies the pro's line instead (see below).
 
 Each stage scores 0–1000. The total maps to a Sky Rank: Cumulus, Nimbus, Jetstream, Stratosphere, Orbit.
