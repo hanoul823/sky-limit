@@ -16,6 +16,12 @@ export const PEEK_MS = 110;
  *   cover: number, side: number, fy: number }} Target
  * cover: which cover it peeks from, side: -1 left edge / 1 right edge, fy: height along the cover 0..1.
  */
+/**
+ * How far from a target's center a click still counts, in target radii. 1.35 reaches the ring that shows its
+ * time left: at 1.15 shots on the monster's edge missed, and a player testing the game found the hit area too narrow.
+ */
+export const HIT_REACH = 1.35;
+
 export class FlickStage {
   static title = "FLICK";
   static hint = "Shoot the monsters as they peek. Never the allies with hands up.";
@@ -155,7 +161,7 @@ export class FlickStage {
     if (this.done) return "none";
     const t = this.target;
     if (t) Object.assign(t, this.targetPos(t, now));
-    if (t && Math.hypot(x - t.x, y - t.y) <= t.r * 1.15) {
+    if (t && Math.hypot(x - t.x, y - t.y) <= t.r * HIT_REACH) {
       this.target = null;
       this.nextSpawnAt = now + 150;
       if (t.kind === "enemy") {

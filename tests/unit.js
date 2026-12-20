@@ -7,7 +7,7 @@ import {
 import { normalizeInitials, isBlocked, publicInitials } from "../js/initials.js";
 import { Leaderboard, MemoryKV, SafeStorage, dayOf, MAX_ENTRIES, KEEP_BEST, STORAGE_KEY } from "../js/leaderboard.js";
 import { LastHitStage, lastHitLabel, LAST_HIT_GAP_MS } from "../js/stages/lasthit.js";
-import { FlickStage } from "../js/stages/flick.js";
+import { FlickStage, HIT_REACH } from "../js/stages/flick.js";
 import { TrackStage } from "../js/stages/track.js";
 import { Session, INTRO_MS, CLEAR_MS } from "../js/session.js";
 
@@ -209,6 +209,15 @@ export const tests = [
     ok(sawEnemy && sawAlly, "both kinds should appear");
     eq(st.pointerDown(-500, -500, now), "miss");
     eq(st.hits, 1); eq(st.allyHits, 1); eq(st.misses, 1);
+    // the hit area reaches the ring around the monster, not only its body
+    /** @type {string[]} */
+    const edge = [];
+    for (let i = 0; i < 4000 && edge.length < 2; i++) {
+      now += 16; st.update(now);
+      const t = st.target;
+      if (t && t.kind === "enemy") edge.push(st.pointerDown(t.x + t.r * (edge.length ? HIT_REACH + 0.1 : HIT_REACH - 0.05), t.y, now));
+    }
+    eq(edge.join(","), "hit,miss", "a shot on the edge ring counts, a shot past it does not");
   }],
 
   ["flick stage: targets stay on screen and clear of the HUD", () => {
