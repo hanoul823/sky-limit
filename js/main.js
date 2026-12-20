@@ -1037,14 +1037,14 @@ function drawIntro(s, now) {
       else lines[lines.length - 1] = next;
     }
     lines.forEach((l, i) => drawCenteredText(g, l, W / 2, top + (162 + i * 28) * k, size, "rgba(255,255,255,0.85)"));
-    drawIntroLegend(C, W / 2, top + 268 * k, now, k * 0.9, W * 0.24);
+    drawIntroLegend(C, W / 2, top + 268 * k, now, k * 0.9, W * 0.24, elapsed);
   } else {
     drawCenteredText(g, C.title, W / 2, top + 118 * k, 104 * k, COLORS.white);
     // the hint is the one long line: keep it inside the coral rules, smaller if it has to be
     g.font = `700 ${30 * k}px ${DISPLAY}`;
     const hintSize = 30 * k * Math.min(1, (W * 0.64) / g.measureText(hint).width);
     drawCenteredText(g, hint, W / 2, top + 200 * k, hintSize, "rgba(255,255,255,0.85)");
-    drawIntroLegend(C, W / 2, top + 102 * k, now, k);
+    drawIntroLegend(C, W / 2, top + 102 * k, now, k, undefined, elapsed);
   }
   g.restore();
   // countdown inside a ring that empties
@@ -1118,16 +1118,19 @@ function drawStageClear(s, t) {
  * @param {number} now
  * @param {number} k size, 1 on a full-size screen
  * @param {number} [dx] how far each picture sits from the middle
+ * @param {number} [t] ms since the intro card came in
  */
-function drawIntroLegend(C, cx, cy, now, k, dx = Math.min(360, W * 0.3)) {
+function drawIntroLegend(C, cx, cy, now, k, dx = Math.min(360, W * 0.3), t = 0) {
   const spin = now * 0.018 * MOTION.pace;
   /** @type {[string, string][]} */
   let labels;
   if (C === LastHitStage) {
-    // the bars are the rule, so they are drawn bigger than in play: long and white, then short and gold
-    drawDrone(g, cx - dx, cy + 6 * k, 30 * k, 0.75, 0.25, false, 0, false, false, spin, 1.5);
+    // Three of four playtesters didn't know what to do in stage 1 from the words alone, so the left picture
+    // acts it out twice: the bar drains while the crosshair waits, turns gold, and the crosshair clicks.
+    const demo = drawLastHitDemo(cx - dx, cy + 6 * k, k, t, spin);
+    // the bars are the rule, so they are drawn bigger than in play: short and gold is the one to hit
     drawDrone(g, cx + dx, cy + 6 * k, 30 * k, 0.22, 0.25, true, 1, false, false, spin * 1.6, 1.5);
-    labels = [["WAIT", "rgba(255,255,255,0.75)"], ["HIT", GOLD]];
+    labels = [demo, ["HIT", GOLD]];
   } else if (C === FlickStage) {
     drawEnemy(g, cx - dx, cy, 34 * k, 0, now, pointer);
     drawAlly(g, cx + dx, cy, 34 * k, Math.sin(now / 70));
@@ -1139,6 +1142,54 @@ function drawIntroLegend(C, cx, cy, now, k, dx = Math.min(360, W * 0.3)) {
   }
   // labels sit under the pictures with a clear gap above the hint line
   labels.forEach(([t, color], i) => drawCenteredText(g, t, cx + (i ? dx : -dx), cy + 52 * k, 20 * k, color));
+}
+
+/** One pass of the Last Hit lesson, in ms: two fit in the intro. */
+const DEMO_MS = 1100;
+
+/**
+ * The Last Hit rule acted out: a drone's bar drains while the crosshair waits beside it, the bar turns
+ * gold, the crosshair moves onto the drone and clicks, and the drone is gone. Returns the label to show under it.
+ * @param {number} x
+ * @param {number} y
+ * @param {number} k size
+ * @param {number} t ms since the intro card came in
+ * @param {number} spin
+ * @returns {[string, string]}
+ */
+function drawLastHitDemo(x, y, k, t, spin) {
+  const p = t % DEMO_MS;
+  const GOLD_AT = 620, CLICK_AT = 760;
+  const hp = p < GOLD_AT ? 0.85 - 0.6 * (p / GOLD_AT) : 0.22; // under 0.2 the gold sliver is too thin to see
+  const gold = p >= GOLD_AT;
+  const clicked = p >= CLICK_AT;
+  g.save();
+  if (clicked) g.globalAlpha = Math.max(0, 1 - (p - CLICK_AT) / 220);
+  drawDrone(g, x, y, 30 * k, clicked ? 0 : hp, 0.25, gold, 1, false, false, spin, 1.5);
+  g.restore();
+  if (clicked) { // a gold ring bursts where the shot landed
+    const q = Math.min(1, (p - CLICK_AT) / 260);
+    g.save();
+    g.globalAlpha = 1 - q;
+    g.strokeStyle = GOLD;
+    g.lineWidth = 4 * k;
+    g.beginPath();
+    g.arc(x, y, (20 + 34 * q) * k, 0, Math.PI * 2);
+    g.stroke();
+    g.restore();
+  }
+  // the crosshair glides in and waits beside the drone, then steps onto it once the bar is gold
+  const glide = 1 - Math.pow(1 - Math.min(1, p / 380), 3);
+  const step = gold ? 1 - Math.pow(1 - Math.min(1, (p - GOLD_AT) / (CLICK_AT - GOLD_AT - 20)), 2) : 0;
+  const off = (1 - step) * (0.55 + 0.45 * (1 - glide));
+  const fire = clicked ? Math.max(0, 1 - (p - CLICK_AT) / 180) : 0;
+  g.save();
+  g.translate(x + off * 70 * k, y + off * 56 * k);
+  g.scale(k * 0.9, k * 0.9);
+  drawCrosshair(g, 0, 0, fire);
+  g.restore();
+  if (!gold) return ["WAIT", "rgba(255,255,255,0.75)"];
+  return [TOUCH.matches ? "TAP!" : "CLICK!", GOLD];
 }
 
 function updateHud() {
