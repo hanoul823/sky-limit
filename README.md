@@ -22,8 +22,8 @@ Built for Category 3 (Event Mini Game) of the Cloud9 x JetBrains "Sky's The Limi
 
 | The brief asks for | SKY LIMIT |
 |---|---|
-| A session under 3 minutes | 82 s from the first click to the result, in each of 1,000 simulated runs |
-| Simple controls, no tutorial | Mouse only. Each stage opens with a one-line instruction |
+| A session under 3 minutes | 84 s from the first click to the result, in each of 1,000 simulated runs |
+| Simple controls, no tutorial | Mouse only. Each stage opens with a one-line instruction, and after a stage its score shows for a second before the next one |
 | Resets cleanly between players | Idle runs return to the title after 15 s, unsaved results save themselves after 25 s, and the next player starts from a clean screen |
 | Stays responsive during sustained use | 1,000 back-to-back runs with 0 failures, no growth in memory, and a frame-rate readout in the operator menu |
 | A useful gamer skill | Last-hit timing, flick accuracy and tracking, each scored 0–1000, plus one coaching tip per run |
@@ -115,7 +115,7 @@ Open http://localhost:8766/tests/ in a browser. It runs 69 unit tests and a soak
 
 From a terminal, `node tools/ci-test.mjs` (Node 22 or later) runs the same page in headless Chrome and exits with an error if any test or soak run fails. Before that it checks that every game module is listed in the offline cache (`sw.js`), so the booth never finds a file missing without Wi-Fi. GitHub Actions runs it on every push (`.github/workflows/tests.yml`) and posts the counts in the run summary. It needs no npm packages.
 
-Latest soak result: 1,000 runs, 0 failures, every run 82 seconds from the first click to the result. Cost per run went from 0.73 ms to 0.94 ms over the 1,000 runs because each save rewrites the stored list; the list is capped at 5,000 entries, which keeps that cost bounded. The cap drops the oldest runs first but always keeps the all-time top 10.
+Latest soak result: 1,000 runs, 0 failures, every run 84 seconds from the first click to the result. Cost per run went from 0.73 ms to 0.94 ms over the 1,000 runs because each save rewrites the stored list; the list is capped at 5,000 entries, which keeps that cost bounded. The cap drops the oldest runs first but always keeps the all-time top 10.
 
 ## Code checks in WebStorm
 

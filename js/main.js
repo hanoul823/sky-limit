@@ -1,6 +1,6 @@
 // @ts-check
 import { nextRankText } from "./scoring.js";
-import { Session, STAGES, INTRO_MS } from "./session.js";
+import { Session, STAGES, INTRO_MS, CLEAR_MS } from "./session.js";
 import { Leaderboard, defaultStorage, dayOf } from "./leaderboard.js";
 import { createBus } from "./bus.js";
 import { ALPHABET, publicInitials } from "./initials.js";
@@ -986,7 +986,12 @@ function drawGhosts(now) {
  */
 function drawIntro(s, now) {
   const C = STAGES[s.index];
-  const elapsed = now - s.phaseAt;
+  const clear = s.introMs() - INTRO_MS;
+  if (now - s.phaseAt < clear) {
+    drawStageClear(s, now - s.phaseAt);
+    return;
+  }
+  const elapsed = now - s.phaseAt - clear;
   const left = Math.max(0, INTRO_MS - elapsed);
   const slide = Math.min(1, elapsed / 260);
   const ease = 1 - Math.pow(1 - slide, 3);
@@ -1076,6 +1081,30 @@ function drawIntro(s, now) {
     const tail = today.totals.length ? ` · ON PACE FOR #${pace.rank} TODAY` : "";
     drawCenteredText(g, `RUNNING TOTAL ${done.reduce((a, b) => a + b, 0)}${tail}`, W / 2, cy + 90 * k, 26 * k, COLORS.mint);
   }
+}
+
+/**
+ * The beat between stages: the stage just played, CLEAR, and its score counting up out of 1000.
+ * @param {Session} s
+ * @param {number} t ms since the stage ended
+ */
+function drawStageClear(s, t) {
+  const last = s.results[s.results.length - 1];
+  const Prev = STAGES[s.index - 1];
+  if (!last || !Prev) return;
+  const k = Math.max(0.45, Math.min(1, W / 1150, (H - 134) / 440));
+  const pop = 1 - Math.pow(1 - Math.min(1, t / 220), 3);
+  const fade = Math.min(1, (CLEAR_MS - t) / 180);
+  const shown = Math.round(last.score * Math.min(1, t / 550));
+  g.save();
+  g.globalAlpha = Math.max(0, fade);
+  g.fillStyle = "rgba(11,20,40,0.55)";
+  g.fillRect(0, 0, W, H);
+  const cy = H / 2;
+  drawCenteredText(g, `${Prev.title} CLEAR`, W / 2, cy - 78 * k, 30 * k, COLORS.sky);
+  drawCenteredText(g, String(shown), W / 2, cy + 6 * k, 110 * k * (0.85 + 0.15 * pop), last.score >= 900 ? GOLD : COLORS.white);
+  drawCenteredText(g, "/ 1000", W / 2, cy + 74 * k, 24 * k, "rgba(255,255,255,0.6)");
+  g.restore();
 }
 
 /**

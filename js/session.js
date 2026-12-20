@@ -9,6 +9,11 @@ import { stageSeed } from "./course.js";
 export const STAGES = [LastHitStage, FlickStage, TrackStage];
 /** How long the "next stage" card shows before play starts (ms). */
 export const INTRO_MS = 2200;
+/**
+ * A breath between stages: the stage just played shows its score before the next intro starts. A player testing the game
+ * felt the jump from flicking straight into the Track intro was too sudden.
+ */
+export const CLEAR_MS = 1000;
 
 /**
  * One player's run: intro card → stage → intro card → stage … → finished.
@@ -65,9 +70,14 @@ export class Session {
     return new TrackStage({ ...base, durationMs: this.durations.track, follow: this.follow });
   }
 
+  /** How long the current intro lasts: after the first stage it opens with the last stage's score. */
+  introMs() {
+    return INTRO_MS + (this.index > 0 ? CLEAR_MS : 0);
+  }
+
   /** @param {number} now */
   update(now) {
-    if (this.phase === "intro" && now - this.phaseAt >= INTRO_MS) {
+    if (this.phase === "intro" && now - this.phaseAt >= this.introMs()) {
       this.phase = "play";
       this.phaseAt = now;
       this.stage = this.makeStage(now);

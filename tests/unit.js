@@ -9,7 +9,7 @@ import { Leaderboard, MemoryKV, SafeStorage, dayOf, MAX_ENTRIES, KEEP_BEST, STOR
 import { LastHitStage, lastHitLabel, LAST_HIT_GAP_MS } from "../js/stages/lasthit.js";
 import { FlickStage } from "../js/stages/flick.js";
 import { TrackStage } from "../js/stages/track.js";
-import { Session, INTRO_MS } from "../js/session.js";
+import { Session, INTRO_MS, CLEAR_MS } from "../js/session.js";
 
 /**
  * @param {any} cond
@@ -282,7 +282,8 @@ export const tests = [
     const sum = s.summary();
     eq(sum.total, sum.lasthit.score + sum.flick.score + sum.track.score);
     ok(sum.cs > 0 && sum.reactionMs > 0, "last hits and their timing are in the summary");
-    ok(now >= INTRO_MS * 3, "intros were shown");
+    ok(now >= INTRO_MS * 3 + CLEAR_MS * 2, "intros were shown, with a score beat before the second and third");
+    eq(new Session({ now: 0, w: 1280, h: 800, seed: 11 }).introMs(), INTRO_MS, "the first intro has no stage to score yet");
   }],
 ];
 
