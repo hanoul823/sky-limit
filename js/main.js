@@ -420,6 +420,7 @@ function showResult(sum, isDemo) {
   el("res-acc").textContent = `${Math.round(sum.accuracy * 100)}%`;
   el("res-track").textContent = `${Math.round(sum.trackRatio * 100)}%`;
   const crowd = lastProfile.avg !== null;
+  el("legend-crowd").classList.toggle("hidden", !crowd); // no dotted shape on the chart yet, so no key for it
   ["res-react-p", "res-acc-p", "res-track-p"].forEach((id, i) => {
     // "Room to climb" already reads as today's place, and with "today" it wraps in the tile
     const t = statText(lastProfile.statPct[i]);
