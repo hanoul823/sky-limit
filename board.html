@@ -608,7 +608,7 @@
       el("live-stage").textContent = best ? `Beat ${best.initials} · ${best.total}` : "Be the first today";
       const home = cardBase().replace(/^https?:\/\//, "").replace(/\/card\.html.*$/, "");
       // a phone reading the board can still play by touch, so the line there doesn't say "mouse only"
-      el("live-invite").replaceChildren(`80 seconds · ${coarse.matches ? "best with a mouse" : "mouse only"} · one try. Practice at home: `, Object.assign(document.createElement("b"), { textContent: home }));
+      el("live-invite").replaceChildren(`Under 90 seconds · ${coarse.matches ? "best with a mouse" : "mouse only"} · one try. Practice at home: `, Object.assign(document.createElement("b"), { textContent: home }));
       el("live-fill").style.width = "0";
       el("live-pace").textContent = "";
       el("live-racing").textContent = "";

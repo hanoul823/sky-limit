@@ -1,6 +1,6 @@
 # How SKY LIMIT was built with AI and JetBrains tools
 
-SKY LIMIT is an 80-second aim test for esports booths. I built it alone, directing two AI coding agents: Claude Code (Anthropic) wrote the first version, and JetBrains Junie reviewed it, fixed four problems and added a feature. Later, Junie reviewed the features Claude Code added after that and fixed what it found. WebStorm checked the code of both.
+SKY LIMIT is an aim test for esports booths that takes under 90 seconds. I built it alone, directing two AI coding agents: Claude Code (Anthropic) wrote the first version, and JetBrains Junie reviewed it, fixed four problems and added a feature. Later, Junie reviewed the features Claude Code added after that and fixed what it found. WebStorm checked the code of both.
 
 This page shows what each one did, including the prompts, what Junie found, and what had to be corrected afterward.
 
