@@ -69,9 +69,9 @@ try {
   // A demo run races the pro's ghost.
   await evaluate("(window.__skylimit.startRun(true), true)");
   await stageIs("LastHitStage");
-  // Catch a moment with a gold bar on screen.
+  // Catch a gold bar while the stage still teaches its rule before the first hit (WAIT over the others, CLICK! over the gold one).
   await waitFor(() => evaluate(`(() => { const st = window.__skylimit.session?.stage;
-    return st?.constructor?.name === "LastHitStage" && performance.now() - st.start > 5000 && st.alive(performance.now()).some((d) => d.shownAt !== null); })()`), 20000, "no gold bar", 16);
+    return st?.constructor?.name === "LastHitStage" && st.times.length === 0 && st.alive(performance.now()).some((d) => d.shownAt !== null); })()`), 20000, "no gold bar", 16);
   await shot("lasthit.png");
   await stageIs("FlickStage");
   await sleep(6000);
