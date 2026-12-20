@@ -1,7 +1,7 @@
 // @ts-check
 import { nextRankText } from "./scoring.js";
 import { Session, STAGES, INTRO_MS, CLEAR_MS } from "./session.js";
-import { Leaderboard, defaultStorage, dayOf } from "./leaderboard.js";
+import { Leaderboard, defaultStorage, dayOf, namespacedStorage, SAMPLE_NAMESPACE, SAMPLE_STORAGE_PREFIX } from "./leaderboard.js";
 import { createBus } from "./bus.js";
 import { ALPHABET, publicInitials } from "./initials.js";
 import { Sky } from "./sky.js";
@@ -26,6 +26,7 @@ import { encodeQR, drawQR } from "./qr.js";
 import { LastHitStage } from "./stages/lasthit.js";
 import { FlickStage } from "./stages/flick.js";
 import { TrackStage } from "./stages/track.js";
+import { ensureSampleDay } from "./sample.js";
 
 /** Booth timing rules (ms). */
 const IDLE_ABORT_MS = 15000;   // nobody touching the mouse mid-run → back to title
@@ -39,15 +40,26 @@ const RECOIL_MS = 180;         // the scope snaps tight on a shot and opens back
 const CONFETTI = [COLORS.coral, COLORS.sky, COLORS.mint, "#FFD36B", COLORS.white];
 
 const params = new URLSearchParams(location.search);
+const sampleMode = params.get("sample") === "1";
 const gameId = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID()
   : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 const el = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
+
+if (sampleMode) {
+  el("sample-banner").classList.remove("hidden");
+  const sampleBoardLink = /** @type {HTMLAnchorElement} */ (el("sample-board-link"));
+  sampleBoardLink.classList.remove("hidden");
+  sampleBoardLink.href = "board.html?sample=1";
+  const fullBoardLink = /** @type {HTMLAnchorElement} */ (el("full-board"));
+  fullBoardLink.href = "board.html?sample=1";
+}
 
 const canvas = /** @type {HTMLCanvasElement} */ (el("game"));
 const g = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
 const radarCanvas = /** @type {HTMLCanvasElement} */ (el("res-radar"));
 const qrCanvas = /** @type {HTMLCanvasElement} */ (el("res-qr"));
-const storage = defaultStorage();
+const storage = sampleMode ? namespacedStorage(defaultStorage(), SAMPLE_STORAGE_PREFIX) : defaultStorage();
+if (sampleMode) ensureSampleDay(storage);
 const board = new Leaderboard(storage);
 const bus = createBus((msg) => {
   // Another game window changed the event settings: pick them up so this one never saves stale ones.
@@ -56,7 +68,7 @@ const bus = createBus((msg) => {
     refreshOperator();
   }
   if (msg?.type === "refresh" || msg?.type === "score" || msg?.type === "settings") renderTitleBoard();
-}, storage);
+}, storage, sampleMode ? SAMPLE_NAMESPACE : "");
 const sky = new Sky(7);
 // Canvas text only uses a web font once it is loaded, so ask for both weights up front.
 void document.fonts?.load('700 40px "Chakra Petch"').catch(() => {});
@@ -815,6 +827,8 @@ logo.addEventListener("pointerdown", () => {
 for (const type of ["pointerup", "pointercancel", "pointerleave"]) logo.addEventListener(type, endLogoHold);
 logo.addEventListener("contextmenu", (ev) => ev.preventDefault());
 el("full-board").addEventListener("click", (ev) => ev.stopPropagation()); // a link, not a tap to start
+el("sample-banner").addEventListener("click", (ev) => ev.stopPropagation());
+el("sample-board-link").addEventListener("click", (ev) => ev.stopPropagation());
 el("title").addEventListener("click", () => {
   if (logoHeld) { logoHeld = false; return; } // the release after the hold is not a tap to start
   startRun(false);
@@ -1385,6 +1399,7 @@ async function openBoard(auto = false) {
   boardUrl.searchParams.set("hard", settings.hard ? "1" : "0");
   boardUrl.searchParams.set("course", settings.daily ? "daily" : "random");
   if (settings.calm) boardUrl.searchParams.set("motion", "low");
+  if (sampleMode) boardUrl.searchParams.set("sample", "1");
   const w = window.open(boardUrl.href, "skylimit-board", features);
   boardOpened = !!w;
   if (!w) el("op-stats").textContent = "The browser blocked the leaderboard window. Allow pop-ups for this page, then try again.";

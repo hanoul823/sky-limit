@@ -22,6 +22,9 @@ canvas#game { position: fixed; inset: 0; width: 100vw; height: 100vh; display: b
 .hidden { display: none !important; }
 .muted { color: var(--muted); }
 .small { font-size: 14px; letter-spacing: 0.06em; }
+.sample-banner { position: fixed; z-index: 20; top: 12px; left: 12px; padding: 8px 12px; border: 1px solid rgba(255,255,255,0.18); border-radius: 999px; background: rgba(11,20,40,0.9); color: var(--mint); font-size: 12px; font-weight: 700; letter-spacing: 0.06em; }
+.sample-banner a { color: var(--sky); text-decoration: none; }
+.sample-banner a:hover { text-decoration: underline; }
 
 button {
   font: inherit; font-weight: 700; color: var(--white); background: rgba(255,255,255,0.08);
@@ -76,6 +79,8 @@ body.calm .hud-seg.ending .seg-track { animation: none; background: rgba(255,107
 .title-board h2 { margin: 0 0 12px; font-size: 18px; letter-spacing: 0.12em; color: var(--sky); }
 /* on a phone there is no second screen to open from the menu, so the title links to the board page */
 .full-board { margin-top: 6px; padding: 14px 0 10px; color: var(--sky); font-weight: 700; text-decoration: none; }
+#title .sample-board-link:not(.hidden) { display: inline-block; margin-top: 10px; color: var(--sky); font-weight: 700; text-decoration: none; }
+#title .sample-board-link:hover { text-decoration: underline; }
 ol.board { margin: 0; padding: 0; list-style: none; counter-reset: n; }
 ol.board li { counter-increment: n; display: grid; grid-template-columns: 34px 1fr auto; gap: 10px; padding: 6px 0; font-size: 20px; font-weight: 700; border-bottom: 1px solid rgba(255,255,255,0.08); }
 ol.board li::before { content: counter(n); color: var(--muted); }

@@ -13,6 +13,9 @@
  */
 
 export const STORAGE_KEY = "skylimit.scores.v1";
+/** Sample data is kept outside the booth's skylimit.* storage keys. */
+export const SAMPLE_NAMESPACE = "sample";
+export const SAMPLE_STORAGE_PREFIX = `${SAMPLE_NAMESPACE}:`;
 /** Hard cap so a week-long event can't fill storage or slow the board. */
 export const MAX_ENTRIES = 5000;
 /** The all-time best runs are kept when the cap drops the oldest entries. */
@@ -211,6 +214,21 @@ export class SafeStorage {
       this.overlay.set(k, null);
     }
   }
+}
+
+/**
+ * Prefix every physical key so a sample event can never read or write booth data.
+ * @param {KV & { failed?: boolean }} storage
+ * @param {string} prefix
+ * @returns {KV & { readonly failed: boolean }}
+ */
+export function namespacedStorage(storage, prefix) {
+  return {
+    getItem: (key) => storage.getItem(`${prefix}${key}`),
+    setItem: (key, value) => storage.setItem(`${prefix}${key}`, value),
+    removeItem: (key) => storage.removeItem(`${prefix}${key}`),
+    get failed() { return Boolean(storage.failed); },
+  };
 }
 
 /** Use localStorage when available; failed writes are retained in a memory overlay. */

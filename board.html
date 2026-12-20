@@ -139,6 +139,8 @@
     }
     .fs-hint.none { display: none; }
     .phone-only, .mini { display: none; }
+    body.sample-mode .wrap { padding-top: clamp(48px, 7vh, 64px); }
+    body.sample-mode .mini { top: 40px; }
     /* scrolled down on a phone, a slim bar keeps today's #1 and the run in progress in sight */
     @media (max-width: 700px) {
       .wide-only { display: none; }
@@ -155,12 +157,13 @@
   </style>
 </head>
 <body>
+  <div id="sample-banner" class="sample-banner hidden">SAMPLE EVENT DAY · demo data · <a href="./">Back to normal game</a></div>
   <div class="wrap">
     <header>
       <div class="logo"><span class="logo-sky">SKY</span> <span class="logo-limit">LIMIT</span></div>
       <div class="clock"><div id="clock"></div><div><span class="wide-only">Live leaderboard · works offline</span><span class="phone-only">Live · offline</span></div></div>
     </header>
-    <div class="mini" id="mini" aria-hidden="true"><b id="mini-top"></b><span id="mini-live"></span><a class="phone-only" href="./">Play</a></div>
+    <div class="mini" id="mini" aria-hidden="true"><b id="mini-top"></b><span id="mini-live"></span><a class="phone-only" id="mini-play" href="./">Play</a></div>
     <section class="panel live idle" id="live" aria-live="polite">
       <div><div class="tag idle" id="live-tag">WAITING FOR A CHALLENGER</div><div class="stage" id="live-stage">Step up and play</div><div class="invite" id="live-invite"></div></div>
       <div><div class="bar"><div id="live-fill"></div></div><div class="pace" id="live-pace"></div><div class="racing" id="live-racing"></div></div>
@@ -206,7 +209,7 @@
   <div class="fs-hint" id="fs-hint">Click anywhere for fullscreen</div>
   <div id="rec" class="rec hidden"><div class="big">NEW DAILY RECORD</div><div class="who" id="rec-who"></div></div>
   <script type="module">
-    import { Leaderboard, defaultStorage, dayOf } from "./js/leaderboard.js";
+    import { Leaderboard, defaultStorage, dayOf, namespacedStorage, SAMPLE_NAMESPACE, SAMPLE_STORAGE_PREFIX } from "./js/leaderboard.js";
     import { createBus } from "./js/bus.js";
     import { setupOffline } from "./js/offline.js";
     import { loadEvent, proStats, teamStats, teamLeader, teamSplit } from "./js/event.js";
@@ -217,19 +220,29 @@
     import { drawGhostCrosshair, drawGlider, drawCrosshair } from "./js/draw.js";
     import { Sky } from "./js/sky.js";
     import { cardBase } from "./js/config.js";
+    import { ensureSampleDay } from "./js/sample.js";
 
-    const storage = defaultStorage();
+    const query = new URLSearchParams(location.search);
+    const sampleMode = query.get("sample") === "1";
+    const storage = sampleMode ? namespacedStorage(defaultStorage(), SAMPLE_STORAGE_PREFIX) : defaultStorage();
+    if (sampleMode) ensureSampleDay(storage);
     const board = new Leaderboard(storage);
     const leaderGhosts = new GhostStore(storage);
     const proGhosts = new GhostStore(storage, PRO_GHOST_KEY);
     const el = (id) => document.getElementById(id);
-    const query = new URLSearchParams(location.search);
     let boardSettings = { hard: query.get("hard") === "1", daily: query.get("course") !== "random" };
     const motionQuery = query.get("motion") === "low";
     const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
     let remoteCalm = false;
     const narrowScreen = matchMedia("(max-width: 1240px)");
     const reducedMotion = () => motionQuery || motionPreference.matches || remoteCalm;
+
+    if (sampleMode) {
+      document.body.classList.add("sample-mode");
+      el("sample-banner").classList.remove("hidden");
+      const miniPlay = /** @type {HTMLAnchorElement} */ (el("mini-play"));
+      miniPlay.href = "./?sample=1";
+    }
 
     function fill(ol, list, highlightId) {
       ol.className = "board";
@@ -701,7 +714,7 @@
       render(msg && msg.type === "score" ? msg.id : undefined);
       if (msg && msg.type === "score") { stopHighlight(); noLiveSince = Date.now(); endUntil = 0; idle(); }
       if (msg && msg.type === "score" && msg.record) celebrate(msg.id);
-    }, storage);
+    }, storage, sampleMode ? SAMPLE_NAMESPACE : "");
     document.addEventListener("click", () => {
       if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
     });

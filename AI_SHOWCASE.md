@@ -10,7 +10,7 @@ This page shows what each one did, including the prompts, what Junie found, and 
 |---|---|
 | **Me** | Set the direction, sent Junie its prompts in Air, and decide what gets published |
 | **Claude Code** | Wrote the first version, the tests and the docs. Drafted the Junie prompts, then reviewed, corrected, tested and committed Junie's changes. It also did part of the WebStorm setup on my PC and approved two of Junie's read-only commands |
-| **Junie**, in JetBrains Air inside WebStorm 2026.3.1 | Reviewed the whole game, fixed four problems and built the highlight replay. In round 4 it reviewed Claude Code's newer features and fixed five problems in them. It ran on GPT-6.1 Terra |
+| **Junie**, in JetBrains Air inside WebStorm 2026.3.1 | Reviewed the whole game, fixed four problems and built the highlight replay. In round 4 it reviewed Claude Code's newer features and fixed five problems in them. In round 5 it built the sample event day for judges. It ran on GPT-6.1 Terra |
 | **WebStorm inspections** | Checked the code before each round was committed, with the profile in [`.idea/inspectionProfiles`](.idea/inspectionProfiles/Project_Default.xml) |
 
 ## WebStorm: from 157 problems to 0
@@ -146,6 +146,35 @@ Keep the code style: JSDoc types, // @ts-check, no new dependencies, no build st
 
 Junie changed six files and added two tests. Node.js still wasn't on its PATH, so it couldn't run them and said so. Claude Code reviewed the patch and ran the checks: 65 of 65 tests pass, 1,000 simulated runs fail 0 times, and WebStorm reports 0 problems. A browser check fed the second screen from two fake game windows at once. It followed only the first, ignored the other's live-end, and switched to the second 700 ms after the first went quiet. With `?motion=low` the chase redrew about once a second. This round needed no corrections to Junie's code.
 
+## Round 5: Junie builds a sample event day for judges
+
+Judges usually try the game alone, on an empty board, so they never see Beat the Pro, the pro's ghost, team battle or the live second screen. Round 5 asked Junie for a mode that shows a whole event day at once.
+
+<details>
+<summary>The prompt</summary>
+
+```text
+New feature for SKY LIMIT (plain ES modules, no build step, JSDoc with // @ts-check). Read README.md first, then js/main.js, js/leaderboard.js and board.html.
+
+Why: judges usually test alone on an empty leaderboard, so they never see the event features (Beat the Pro, the pro's ghost, team battle, the live second screen). Add a "sample event day" mode, opened with ?sample=1 on index.html and on board.html. The existing ?demo=1 (the attract-mode bot) is a different feature: leave it as it is.
+
+Requirements:
+1. With ?sample=1, the game and the board use a separate storage namespace, so the real booth data (every skylimit.* key) is never read or written. Opening the normal URL afterwards must show the real data unchanged.
+2. On first load in sample mode, fill today's board with about 20 plausible runs from the built-in simulated player, with varied initials, a team battle between SKY and STORM, and one guest pro run marked as the pro run, so Beat the Pro and the pro's ghost are armed. Use a fixed seed so every judge sees the same day.
+3. Show a small, always-visible label "SAMPLE EVENT DAY · demo data" on the title screen and on the board, with a link back to the normal game. On the title screen in sample mode, add a link "Open the second screen" that opens board.html?sample=1 in a new window.
+4. A judge's own run in sample mode is ranked against the sample day and saved only in the sample namespace.
+5. Add unit tests in tests/unit.js: a sample-mode save never touches the real keys, and the seeded day is identical on two loads.
+6. Add one line to README.md with the other URL options: "?sample=1 opens a sample event day with demo data, for judges testing alone."
+
+Do not change gameplay, scoring, timings or the normal mode. Do not commit. When you finish, list the files you changed and how you tested them.
+```
+
+</details>
+
+Junie added `js/sample.js`, which plays 20 runs with the simulated player on today's course from a fixed seed: 19 fans split between SKY and STORM, and a guest pro. With `?sample=1` the game and the second screen read and write only keys that start with `sample:`, so a booth's real scores are never touched. Junie found that the operator's storage-health display depends on a `failed` flag and passed it through the sample storage too. It also found a runtime on this PC that could run the unit tests, and it ran them and a browser check of both pages: 71 passed.
+
+Claude Code reviewed the patch and ran the usual checks. All 71 tests pass, 1,000 simulated runs fail 0 times, and the real board stays empty after a sample visit. WebStorm found 7 problems in the new code: missing JSDoc parameters, a type cast and two casts written in a form WebStorm can't follow. Claude Code fixed those to get back to 0 and renamed one sample player whose initials, SKY, read like a team name.
+
 ## Following up every subagent finding
 
 Junie's two subagents reported 16 findings in round 1, and Junie passed on the top five. Each of the 16 has since been checked against the code:
@@ -181,11 +210,11 @@ When I said these ideas should have come from Claude Code at the start, it revie
 
 ## Results
 
-| | Before Junie | After round 2 | After round 3 | After the pro's line | After round 4 | After playing it |
-|---|---|---|---|---|---|---|
-| Unit tests passing | 52 | 56 | 57 | 63 | 65 | 66 |
-| Failures in 1,000 simulated runs | 0 | 0 | 0 | 0 | 0 | 0 |
-| WebStorm inspection problems | 0 | 0 (8 before the review) | 0 | 0 | 0 | 0 |
+| | Before Junie | After round 2 | After round 3 | After the pro's line | After round 4 | After playing it | After round 5 |
+|---|---|---|---|---|---|---|---|
+| Unit tests passing | 52 | 56 | 57 | 63 | 65 | 66 | 71 |
+| Failures in 1,000 simulated runs | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| WebStorm inspection problems | 0 | 0 (8 before the review) | 0 | 0 | 0 | 0 | 0 (7 before the review) |
 
 The replay was also checked in a browser: it starts after 20 seconds without a player and stops when a run starts.
 

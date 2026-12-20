@@ -5,11 +5,12 @@ import {
   STAGE_MAX, LAST_HIT_BEST_MS, LAST_HIT_WORST_MS, LAST_HIT_DAMAGE,
 } from "../js/scoring.js";
 import { normalizeInitials, isBlocked, publicInitials } from "../js/initials.js";
-import { Leaderboard, MemoryKV, SafeStorage, dayOf, MAX_ENTRIES, KEEP_BEST, STORAGE_KEY } from "../js/leaderboard.js";
+import { Leaderboard, MemoryKV, SafeStorage, dayOf, MAX_ENTRIES, KEEP_BEST, STORAGE_KEY, namespacedStorage, SAMPLE_STORAGE_PREFIX } from "../js/leaderboard.js";
 import { LastHitStage, lastHitLabel, LAST_HIT_GAP_MS } from "../js/stages/lasthit.js";
 import { FlickStage, HIT_REACH } from "../js/stages/flick.js";
 import { TrackStage } from "../js/stages/track.js";
 import { Session, INTRO_MS, CLEAR_MS } from "../js/session.js";
+import { ensureSampleDay } from "../js/sample.js";
 
 /**
  * @param {any} cond
@@ -98,6 +99,57 @@ export const tests = [
     eq(lb.placeToday(a.id), 3);
     ok(lb.toCSV().split("\n").length === 4, "csv has header + 3 rows");
     ok(b.day === dayOf(t), "day key");
+  }],
+
+  ["sample saves use their namespace and preserve booth keys", () => {
+    const raw = new MemoryKV();
+    raw.setItem(STORAGE_KEY, "real booth scores");
+    const accessed = [];
+    /** @type {{ getItem(k: string): string | null, setItem(k: string, v: string): void, removeItem(k: string): void }} */
+    const watched = {
+      getItem(key) { accessed.push(key); return raw.getItem(key); },
+      setItem(key, value) { accessed.push(key); raw.setItem(key, value); },
+      removeItem(key) { accessed.push(key); raw.removeItem(key); },
+    };
+    const sample = namespacedStorage(watched, SAMPLE_STORAGE_PREFIX);
+    const now = new Date(2027, 0, 5, 12).getTime();
+    ok(ensureSampleDay(sample, now), "first sample load seeds the event day");
+    const board = new Leaderboard(sample, () => now);
+    board.add({ initials: "JDG", total: 1700, rank: "NIMBUS", reactionMs: 250, accuracy: 0.8, trackRatio: 0.5 });
+    ok(accessed.length > 0 && accessed.every((key) => key.startsWith(SAMPLE_STORAGE_PREFIX)), "every physical access is namespaced");
+    eq(raw.getItem(STORAGE_KEY), "real booth scores", "real leaderboard value is unchanged");
+    ok([...raw.map.keys()].some((key) => key === `${SAMPLE_STORAGE_PREFIX}${STORAGE_KEY}`), "sample leaderboard was saved separately");
+    ok(!ensureSampleDay(sample, now), "reload does not replace a judge's sample-day run");
+    ok(board.all().some((entry) => entry.initials === "JDG"), "judge's run remains saved");
+  }],
+
+  ["sample event day is deterministic across loads and arms both event modes", () => {
+    const now = new Date(2027, 0, 5, 12).getTime();
+    const loadSample = () => {
+      const sample = namespacedStorage(new MemoryKV(), SAMPLE_STORAGE_PREFIX);
+      ok(ensureSampleDay(sample, now), "fresh sample namespace is seeded");
+      const board = new Leaderboard(sample, () => now);
+      const settings = { hard: false, daily: true };
+      const day = dayOf(now);
+      return {
+        entries: board.today(settings),
+        event: loadEvent(sample),
+        proGhost: new GhostStore(sample, PRO_GHOST_KEY).load(day, daySeed(day), false),
+        leaderGhost: new GhostStore(sample).load(day, daySeed(day), false),
+      };
+    };
+    const first = loadSample();
+    const second = loadSample();
+    eq(JSON.stringify(first), JSON.stringify(second), "fresh loads have identical seeded data");
+    eq(first.entries.length, 20);
+    ok(first.entries.some((entry) => entry.pro === true), "one guest pro entry is marked");
+    ok(first.entries.some((entry) => entry.team === 0) && first.entries.some((entry) => entry.team === 1), "both teams have runs");
+    eq(first.event.teamsOn, true);
+    eq(first.event.teams.join(","), "SKY,STORM");
+    const proEntry = first.entries.find((entry) => entry.pro === true);
+    ok(proEntry && first.proGhost?.pro === true && first.proGhost.id === proEntry.id, "pro run has its matching ghost");
+    const leader = [...first.entries].sort((a, b) => b.total - a.total || a.ts - b.ts)[0];
+    ok(first.leaderGhost && first.leaderGhost.id === leader.id, "leader run has its matching ghost");
   }],
 
   ["leaderboard keeps yesterday out of today, and clearToday only clears today", () => {

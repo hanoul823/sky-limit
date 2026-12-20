@@ -91,6 +91,7 @@ URL options:
 - `?board=2` opens the leaderboard on the second screen at the first click.
 - `?hard=1` starts in hard mode.
 - `?demo=1` turns on attract mode.
+- `?sample=1` opens a sample event day with demo data, for judges testing alone.
 - `?course=random` turns off today's course.
 - `?motion=low` reduces motion.
 - `?health=1` shows booth health.
@@ -111,7 +112,7 @@ On a Windows booth PC, double-click `booth/launch-booth.bat` instead. It needs n
 
 ## Tests
 
-Open http://localhost:8766/tests/ in a browser. It runs 69 unit tests and a soak test that plays 1,000 complete runs with a simulated player. The unit tests cover scoring, initials, the leaderboard, each stage, the full session and QR encoding. They also cover the skill profile, the effects pool, pointer lock, last-hit timing, today's course and the event modes. Others check the ghost record and replay, the pro's line, beat-the-pro moments, coaching and booth health. The rest cover color vision, reduced motion, storage failures, the operator menu, per-setting rankings and the leaderboard cap.
+Open http://localhost:8766/tests/ in a browser. It runs 71 unit tests and a soak test that plays 1,000 complete runs with a simulated player. The unit tests cover scoring, initials, the leaderboard, each stage, the full session and QR encoding. They also cover the skill profile, the effects pool, pointer lock, last-hit timing, today's course and the event modes. Others check the ghost record and replay, the pro's line, beat-the-pro moments, coaching and booth health. The rest cover color vision, reduced motion, storage failures, the operator menu, per-setting rankings and the leaderboard cap.
 
 From a terminal, `node tools/ci-test.mjs` (Node 22 or later) runs the same page in headless Chrome and exits with an error if any test or soak run fails. Before that it checks that every game module is listed in the offline cache (`sw.js`), so the booth never finds a file missing without Wi-Fi. GitHub Actions runs it on every push (`.github/workflows/tests.yml`) and posts the counts in the run summary. It needs no npm packages.
 
@@ -163,7 +164,7 @@ All art and sound are generated in code, and the game contains no third-party lo
 
 ## How it was built
 
-One person built SKY LIMIT with two AI coding agents. Claude Code (Anthropic) wrote the first version, the pro's line, the tests and this README. JetBrains Junie, running in JetBrains Air inside WebStorm, then reviewed the game, fixed four problems and built the highlight replay. I set the direction and decide what gets published. WebStorm checked every round: its inspections run headless with the profile committed in `.idea/` (see *Code checks in WebStorm* above). Commit messages name what Junie wrote, and commits Claude Code helped write carry a `Co-Authored-By` line.
+One person built SKY LIMIT with two AI coding agents. Claude Code (Anthropic) wrote the first version, the pro's line, the tests and this README. JetBrains Junie, running in JetBrains Air inside WebStorm, then reviewed the game, fixed four problems, built the highlight replay, reviewed the pro's line and built the sample event day for judges (`?sample=1`). I set the direction and decide what gets published. WebStorm checked every round: its inspections run headless with the profile committed in `.idea/` (see *Code checks in WebStorm* above). Commit messages name what Junie wrote, and commits Claude Code helped write carry a `Co-Authored-By` line.
 
 [AI_SHOWCASE.md](AI_SHOWCASE.md) tells the full story, with the prompts, what Junie found and what had to be corrected.
 

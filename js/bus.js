@@ -10,17 +10,20 @@ export const MESSAGE_KEY = "skylimit.bus.v1";
 /**
  * @param {(msg: any) => void} onMessage
  * @param {{ setItem(k: string, v: string): void }} [storage]
+ * @param {string} [namespace]
  */
-export function createBus(onMessage, storage) {
+export function createBus(onMessage, storage, namespace = "") {
   /** @type {BroadcastChannel | null} */
   let ch = null;
   let sequence = 0;
+  const keyPrefix = namespace ? `${namespace}:` : "";
+  const messageKey = `${keyPrefix}${MESSAGE_KEY}`;
   if (typeof BroadcastChannel !== "undefined") {
-    ch = new BroadcastChannel(CHANNEL);
+    ch = new BroadcastChannel(namespace ? `${CHANNEL}:${namespace}` : CHANNEL);
     ch.onmessage = (ev) => onMessage(ev.data);
   }
   const onStorage = (/** @type {StorageEvent} */ ev) => {
-    if (ev.key === MESSAGE_KEY && ev.newValue) {
+    if (ev.key === messageKey && ev.newValue) {
       try {
         onMessage(JSON.parse(ev.newValue));
         return;
@@ -28,7 +31,7 @@ export function createBus(onMessage, storage) {
         // A malformed bus message is ignored; the periodic refresh remains a fallback.
       }
     }
-    if (ev.key && ev.key.startsWith("skylimit.")) onMessage({ type: "refresh" });
+    if (ev.key && ev.key.startsWith(`${keyPrefix}skylimit.`)) onMessage({ type: "refresh" });
   };
   window.addEventListener("storage", onStorage);
   return {
